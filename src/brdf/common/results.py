@@ -49,7 +49,11 @@ def load_runs(results_dir: str | Path) -> pd.DataFrame:
     files = sorted(Path(results_dir).glob("runs_*.csv"))
     if not files:
         return pd.DataFrame(columns=COLUMNS)
-    return pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
+    df = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
+    # the same run may exist twice (e.g. laptop + cluster both ran it): keep the earliest
+    key = ["material", "method", "variant", "n", "seed"]
+    df = df.sort_values("timestamp").drop_duplicates(subset=key, keep="first")
+    return df.reset_index(drop=True)
 
 
 def done_keys(results_dir: str | Path) -> set:
