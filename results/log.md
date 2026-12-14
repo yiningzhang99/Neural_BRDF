@@ -17,3 +17,8 @@
 - 2026-12-14 T12 appendix material drafted: docs/appendix_notes.md.
 - 2026-12-14 16:25 run.py configs/learned/mlp_small.yaml shard 0: 32 runs done
 - 2026-12-14 16:54 run.py configs/analytic/ggx_large.yaml shard 0: 6 runs done
+- 2026-12-14 17:21 run.py configs/analytic/ggx_large.yaml shard 0: 3 runs done
+- 2026-12-14 T5 diagnosis: GGX on gold-metallic-paint converges to the same optimum from 14 or 70 starts (train 0.5069) -> model bias, not optimization. Optimum degenerates (F0 -> 1, kd -> 0); errors concentrate at θd > 80° and θh > 60° (GGX rises at grazing via 1/(cosθi cosθo)).
+- 2026-12-14 Grazing sensitivity (05_grazing_sensitivity.py, GGX+KRR, n=1024): dropping min cos <= 0.25 (24% of test) lowers GGX nickel 0.457 -> 0.219 (refit) and KRR 0.126 -> 0.099; KRR beats GGX in every setting (ranking robust). Results in results/sensitivity/.
+- 2026-12-14 T10 GGX large (laptop CPU): test log-RMSE flat from n=1024 to all (pink-felt 0.111, nickel 0.456, gold 0.508). Full-data fit 6–10 min per material. Cluster GGX job cancelled (duplicate).
+- 2026-12-14 Fixes: MLP checkpoints are now time-based (60 s; per-epoch saves to Drive dominated n=10k), and resume loads on CPU (crash on Colab: "RNG state must be a torch.ByteTensor"). MLP small: pink-felt done (laptop), gold done (Colab), nickel running (laptop). Colab KRR 10k: pink-felt 0.038, nickel 0.057, gold 0.033.
