@@ -8,7 +8,8 @@ with the noise ratio sn_c^2 / s_c^2 fixed to KRR's lambda. Then
     predictive variance  var_y = var_f + lambda s_c^2.
 
 log_marginal_likelihood() (amplitude profiled out) lets us pick (lengthscale, lambda) by
-evidence instead of validation error, for comparison (T9).
+evidence instead of validation error, for comparison (T9): either the best point of the KRR
+grid, or a continuous optimum (fit_by_evidence, L-BFGS-B started from that grid point).
 """
 from __future__ import annotations
 
@@ -56,6 +57,32 @@ class GPModel(KRRModel):
         if predictive:
             var = var + lam * self.sf2[None, :]
         return mean, np.sqrt(var)
+
+    @classmethod
+    def fit_by_evidence(cls, train: BRDFData, lengthscale0: float, lam0: float,
+                        ls_bounds=(1e-3, 20.0), lam_bounds=(1e-9, 1.0), **kw):
+        """Continuous type-II maximum likelihood: maximize the (amplitude-profiled) log marginal
+        likelihood over (log lengthscale, log lambda) with L-BFGS-B, starting from a grid point.
+        Gradients by finite differences (2 parameters, each evaluation = one n x n Cholesky).
+        Returns (fitted model, scipy result)."""
+        from scipy.optimize import minimize
+
+        def nlml(theta):
+            ls, lam = np.exp(theta)
+            m = cls(lengthscale=float(ls), lam=float(lam), **kw)
+            try:
+                m.fit(train)
+            except np.linalg.LinAlgError:
+                return 1e12
+            return -m.log_marginal_likelihood()
+
+        bounds = [tuple(np.log(ls_bounds)), tuple(np.log(lam_bounds))]
+        res = minimize(nlml, np.log([lengthscale0, lam0]), method="L-BFGS-B", bounds=bounds,
+                       options={"eps": 1e-4, "maxiter": 100})
+        ls, lam = np.exp(res.x)
+        model = cls(lengthscale=float(ls), lam=float(lam), **kw)
+        model.fit(train)
+        return model, res
 
     def storage_bytes_with_variance(self) -> int:
         """Mean-only storage + the Cholesky factor (lower triangle) needed for variances."""

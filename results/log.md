@@ -10,3 +10,8 @@
 - 2026-12-05 16:56 run.py configs/learned/gp.yaml shard 0: 12 runs done
 - 2026-12-05 16:56 03_gp_uncertainty nickel: 24 rows -> D:\schools\yale\Courses\Fall2026\CPSC6650\final_projects\git_repo\results\gp_uncertainty.csv
 - 2026-12-05 T5/T7/T9 (small n, local, 1m48s total): test log-RMSE at n=1024 — GGX: pink-felt 0.112, nickel 0.457, gold-metallic-paint 0.509; KRR: 0.061 / 0.126 / 0.091. GGX barely improves with n (model bias); KRR keeps improving. GP mean == KRR exactly; nickel ±2σ coverage ≈ 0.91–0.95, val- vs evidence-selected hyper-parameters agree at n=1024 (0.126 vs 0.128). MLP small sweep pending (cluster/Colab, ~2 h on laptop).
+- 2026-12-14 15:44 03_gp_uncertainty nickel: 36 rows -> D:\schools\yale\Courses\Fall2026\CPSC6650\final_projects\git_repo\results\gp_uncertainty.csv
+- 2026-12-14 15:45 03_gp_uncertainty nickel: 36 rows -> D:\schools\yale\Courses\Fall2026\CPSC6650\final_projects\git_repo\results\gp_uncertainty.csv
+- 2026-12-14 Cluster (Bouchet) env ready (torch 2.9.1+cu128, tests pass, split fingerprint matches). Submitted KRR 10k/100k (H200/B200), redundant MLP-large (8 shards) and GGX-large (CPU); all pending (MGHPCC chiller maintenance until 12-18, low fairshare). MLP small: laptop runs pink-felt, Colab runs gold-metallic-paint + nickel, then MLP large, KRR 10k, GGX large.
+- 2026-12-14 T9 extended: continuous type-II ML (L-BFGS-B over log ℓ, log λ) added. nickel mean test log-RMSE (3 seeds) val / grid-evidence / continuous-evidence: n=256 0.263 / 0.377 / 0.314; n=1024 0.126 / 0.128 / 0.123. ±2σ coverage 0.92–0.95. GP mean == KRR (max diff 0).
+- 2026-12-14 T12 appendix material drafted: docs/appendix_notes.md.

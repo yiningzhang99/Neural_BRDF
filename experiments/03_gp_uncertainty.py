@@ -76,6 +76,14 @@ def main():
                     continue
                 cands.append((log_rmse(m.predict(val), val.y), m.log_marginal_likelihood(), ls, lam, m))
             picks = {"val": min(cands, key=lambda c: c[0]), "evidence": max(cands, key=lambda c: c[1])}
+            # continuous type-II ML, started from the best grid point by evidence
+            _, _, ls0, lam0, _ = picks["evidence"]
+            m_opt, res = GPModel.fit_by_evidence(train, ls0, lam0, device=device, dtype=cfg["fixed"]["dtype"])
+            ls_o, lam_o = m_opt.hparams["lengthscale"], m_opt.hparams["lam"]
+            picks["evidence_opt"] = (log_rmse(m_opt.predict(val), val.y), m_opt.log_marginal_likelihood(),
+                                     ls_o, lam_o, m_opt)
+            if not res.success:
+                print(f"   (L-BFGS-B: {res.message})")
             for how, (v, lml, ls, lam, m) in picks.items():
                 mean, std = m.predict_with_std(test, predictive=True)
                 _, std_lat = m.predict_with_std(test, predictive=False)
@@ -88,7 +96,7 @@ def main():
                              "test_log_rmse": log_rmse(mean, test.y), **u,
                              "coverage_2sigma_latent": u_lat["coverage_2sigma"],
                              "max_abs_diff_vs_krr": max_diff})
-                print(f"n={n:5d} s={seed} {how:8s} ls={ls:<5} lam={lam:<7g} test={rows[-1]['test_log_rmse']:.4f} "
+                print(f"n={n:5d} s={seed} {how:12s} ls={ls:<6.4g} lam={lam:<8.3g} test={rows[-1]['test_log_rmse']:.4f} "
                       f"rho={u['spearman_std_abserr']:.3f} cov2sig={u['coverage_2sigma']:.3f} |GP-KRR|={max_diff:.1e}")
 
                 if seed == cfg["seeds"][0] and n == max(sizes):

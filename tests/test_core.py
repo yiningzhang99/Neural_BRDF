@@ -120,3 +120,12 @@ def test_mlp_fits_small_problem():
     m.fit(d, d)
     assert log_rmse(m.predict(d), d.y) < np.std(d.y)       # better than predicting the mean
     assert m.storage_bytes() == (4 * 32 + 32 + 32 * 32 + 32 + 32 * 3 + 3 + 6) * 4
+
+
+def test_gp_evidence_optimization_improves_on_start():
+    from brdf.learned.kernel.gp import GPModel
+
+    tr = random_data(200, seed=6)
+    start = GPModel(lengthscale=0.8, lam=1e-2, device="cpu"); start.fit(tr)
+    opt, res = GPModel.fit_by_evidence(tr, 0.8, 1e-2, device="cpu")
+    assert opt.log_marginal_likelihood() >= start.log_marginal_likelihood() - 1e-6
