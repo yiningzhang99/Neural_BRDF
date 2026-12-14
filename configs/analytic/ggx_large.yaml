@@ -1,0 +1,10 @@
+# GGX baseline, large-sample regime (T10). One seed (tasks.md §3.3).
+method: ggx
+variant: default
+sizes: [10000, 100000, all]
+seeds: [0]
+fixed:
+  n_random_inits: 8
+  alphas: [0.05, 0.2, 0.5]
+  ks_scales: [0.1, 1.0]
+  max_nfev: 500

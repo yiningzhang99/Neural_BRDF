@@ -1,0 +1,12 @@
+# torch: install the CUDA build that matches your machine first, e.g.
+#   local (driver 555, CUDA <=12.5):  pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu124
+#   Colab: torch is preinstalled, skip
+numpy
+scipy
+scikit-learn
+pandas
+matplotlib
+pyyaml
+pytest
+remotezip
+requests

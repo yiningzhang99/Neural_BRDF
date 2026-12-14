@@ -1,0 +1,31 @@
+# Shared settings used by EVERY model (fair-comparison contract, tasks.md §3).
+
+paths:
+  # Relative paths are resolved against the repo root. Override any of them with
+  # environment variables (BRDF_DATA_ROOT, BRDF_RESULTS_DIR, BRDF_CKPT_DIR) on Colab / cluster.
+  data_root: data
+  merl_dir: data/merl
+  splits_dir: data/splits
+  results_dir: results
+  ckpt_dir: checkpoints
+
+candidate_materials: [pink-felt, white-diffuse-bball, nickel, alum-bronze, gold-metallic-paint, pearl-paint]
+# Final materials (diffuse / specular / complex) — set after looking at T2 figures.
+materials: [pink-felt, nickel, gold-metallic-paint]
+
+# Log-space target: y = log(eps + f).  Reported in the appendix.
+eps: 0.001
+
+# Geometric validity: a sample is kept only if f > 0 in all channels AND
+# cos(theta_in) > min_cos AND cos(theta_out) > min_cos.  Same mask for all models.
+min_cos: 0.0
+
+split:
+  seed: 12345            # seed for test/val selection (fixed forever)
+  n_test: 50000
+  n_val: 10000
+  train_seeds: [0, 1, 2]  # nested training subsets are permutations of the pool per seed
+
+sizes:
+  small: [128, 256, 512, 1024]
+  large: [10000, 100000, all]

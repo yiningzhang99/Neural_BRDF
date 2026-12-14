@@ -1,0 +1,27 @@
+# data (MERL is ~33 MB per material; download with experiments/00_download_merl.py)
+data/merl/
+data/splits/
+data/merl_code/
+*.binary
+
+# training artifacts
+checkpoints/
+*.pt
+
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+build/
+dist/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# job logs
+logs/

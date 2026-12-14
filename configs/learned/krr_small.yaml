@@ -1,0 +1,10 @@
+# KRR (RBF), small-sample regime (T7 / T8). lengthscale x lambda grid picked on validation.
+method: krr
+variant: default
+sizes: [128, 256, 512, 1024]
+seeds: [0, 1, 2]
+grid:
+  lengthscale: [0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2]
+  lam: [0.000001, 0.00001, 0.0001, 0.001, 0.01, 0.1]
+fixed:
+  dtype: float64

@@ -1,0 +1,12 @@
+# GP (T9): same kernel / training points / grid as KRR; sigma_n^2 / sigma_f^2 = lambda.
+# Minimum scope: 1 material, n <= 1024. Adds posterior-std metrics to the results row.
+method: gp
+variant: val_selected
+materials: [nickel]
+sizes: [128, 256, 512, 1024]
+seeds: [0, 1, 2]
+grid:
+  lengthscale: [0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2]
+  lam: [0.000001, 0.00001, 0.0001, 0.001, 0.01, 0.1]
+fixed:
+  dtype: float64

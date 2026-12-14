@@ -1,0 +1,134 @@
+# Analytic vs. Learned Approximation of Measured BRDFs
+
+Final project for Intermediate Machine Learning. On single MERL materials we compare the
+**GGX** analytic BRDF (the traditional baseline) with **learned** function approximators: an
+**MLP**, **kernel ridge regression** (RBF), and a **Gaussian process** that uses the same kernel.
+The comparison covers reconstruction accuracy versus storage, sample efficiency, and whether the
+GP's posterior uncertainty flags reconstruction error.
+
+## Layout
+
+```
+src/brdf/
+  common/            shared by every model: the fair-comparison contract
+    merl_io.py       MERL reader (port of the official BRDFRead.cpp), index<->angle, validity mask, geometry
+    features.py      unified 4-d input encoding, log(eps+f) target
+    splits.py        fixed test/val sets + nested training subsets
+    dataset.py       BRDFData (angles + features + targets) and Material
+    base.py          BRDFModel interface: fit / predict (log space) / storage_bytes
+    metrics.py       log-RMSE, linear RMSE, storage, time/memory, GP uncertainty metrics
+    results.py       append-only results CSVs, skip finished runs
+    registry.py      method name -> model class
+    config.py, viz.py
+  analytic/          traditional BRDF model
+    ggx.py           Lambert + GGX D + Smith G + Schlick F
+    fit.py           GGXModel: log-space least squares, multi-start
+  learned/
+    neural/          mlp.py (MLPModel), trainer.py (Adam, early stopping, resumable checkpoints)
+    kernel/          rbf.py (shared kernel), krr.py (KRRModel), gp.py (GPModel)
+configs/             common.yaml (shared settings) + analytic/*.yaml + learned/*.yaml
+experiments/         00_download_merl, 00_check_env, 01_inspect_merl, 02_make_splits,
+                     run.py (generic runner), 03_gp_uncertainty, 04_slice_comparison, make_figures
+cluster/             colab_runner.ipynb, slurm_template.sh
+tests/               unit tests (pytest)
+results/             runs_*.csv (one row per run), log.md, figures/, tables/
+```
+
+## Setup
+
+```bash
+conda create -n brdf -c conda-forge --override-channels python=3.11
+conda activate brdf
+# PyTorch: pick the CUDA build your driver supports (driver 555 / CUDA 12.5 -> cu124)
+pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu124
+pip install -r requirements.txt
+pip install -e .
+pytest -q                                  # 12 tests, about 10 s
+```
+
+## Data
+
+The MERL BRDF database ([Zenodo record 8101681](https://zenodo.org/records/8101681), CC-BY-SA-4.0;
+Matusik et al., *A Data-Driven Reflectance Model*, SIGGRAPH 2003) is distributed as one 1.3 GB
+zip archive. The download script uses HTTP range requests to fetch only the materials we need,
+plus the official `BRDFRead.cpp`:
+
+```bash
+python experiments/00_download_merl.py            # 6 candidate materials, 35 MB each
+python experiments/00_download_merl.py --list     # all 100 materials
+python experiments/02_make_splits.py --all        # writes data/splits/*.npz and prints a fingerprint
+```
+
+Splits are deterministic. The printed fingerprint (currently `cfce7eb9df04`) must be the same
+on every machine.
+
+## Running experiments
+
+```bash
+python experiments/01_inspect_merl.py                          # T1/T2 ground-truth slices
+python experiments/run.py --config configs/analytic/ggx_small.yaml
+python experiments/run.py --config configs/learned/mlp_small.yaml
+python experiments/run.py --config configs/learned/krr_small.yaml
+python experiments/run.py --config configs/learned/gp.yaml
+python experiments/run.py --config configs/analytic/ggx_large.yaml
+python experiments/run.py --config configs/learned/mlp_large.yaml
+python experiments/run.py --config configs/learned/krr_large.yaml   # optional KRR at n = 10k
+python experiments/03_gp_uncertainty.py
+python experiments/04_slice_comparison.py --n 1024
+python experiments/make_figures.py
+```
+
+- **Resume.** Rerunning a config skips any (material, method, variant, n, seed) already in
+  `results/runs_*.csv`. MLP runs resume from `checkpoints/`.
+- **`--dry-run`** lists the runs that are still to do.
+- **Overrides.** `--materials nickel`, `--sizes 128 all` and `--device cpu` override the config.
+
+### Colab and cluster
+
+- **Colab.** Open `cluster/colab_runner.ipynb`. Data, results and checkpoints are kept on Google
+  Drive through the `BRDF_DATA_ROOT`, `BRDF_RESULTS_DIR` and `BRDF_CKPT_DIR` environment
+  variables.
+- **Slurm cluster.** Submit `sbatch --array=0-7 cluster/slurm_template.sh configs/learned/mlp_small.yaml`.
+  Each array task takes every 8th run (`--shard i --num-shards 8`) and writes its own CSV.
+  Copy `results/runs_*.csv` back to the repo afterwards, and every script will read all of them.
+
+### Approximate cost
+
+| job | laptop RTX 2060 | notes |
+|---|---|---|
+| GGX, small sizes | ~2 s per fit | CPU (scipy) |
+| MLP, small sizes (216 fits) | **~2 h** | about 2.5 ms per step on Windows/WDDM, overhead-bound; run on cluster/Colab |
+| KRR / GP, small sizes | seconds | GPU, float64 |
+| MLP, large sizes | hours | cluster/Colab; checkpoints every epoch |
+
+### KRR scaling (Gram matrix is n x n, float64, factorized in place)
+
+| n | Gram memory | Cholesky (~n³/3 flop) | runs on |
+|---|---|---|---|
+| 10k | 0.8 GB | ~1 s (H200), ~5 s (T4/laptop) | anywhere |
+| 20k | 3.2 GB | ~10 s on T4 | Colab free, cluster |
+| 50k | 20 GB | ~seconds on H200 | cluster (single H200) |
+| 100k | 80 GB | ~10-30 s on H200 | cluster, single H200 (141 GB); in-place factorization is required |
+| all (~1.04M) | ~8.6 TB | impractical | none (this is the scaling argument) |
+
+## Conventions (appendix material)
+
+- **MERL decoding** (verified against `BRDFRead.cpp`): a header of 3 int32 dimensions, then
+  float64 values stored channel-major (R, G, B). Scales are 1/1500, 1.15/1500 and 1.66/1500.
+  The flat index is `phi_d + 180*(theta_d + 90*theta_h)`. The θh index is `floor(sqrt(θh_deg*90))`.
+  φd is stored on [0°, 180°) (reciprocity), and below-horizon cells hold negative values.
+- **Grid angles** are bin centres: θh = (i+0.5)²/90°, θd = j+0.5°, φd = k+0.5°.
+- **Validity mask**, shared by all models: f > 0 in every channel, and both directions lie above
+  the horizon at the bin centre. Every negative cell is also below the horizon. In addition,
+  55,958 positive grazing cells whose bin centre falls just below the horizon (cos ≥ -0.06)
+  are excluded. This leaves 1,096,216 valid cells per material.
+- **Target**: log(eps + f) with eps = 1e-3, used for every model.
+- **Encoding**: [sqrt(θh/(π/2)), θd/(π/2), sin 2φd, cos 2φd].
+- **Splits**: 50k test and 10k validation points, sampled uniformly over valid cells and shared by
+  all experiments. Training subsets are nested (128 ⊂ 256 ⊂ ... ⊂ all) for each seed.
+- **Storage** is counted at float32:
+  - MERL table: 17.5 MB.
+  - GGX: 8 parameters.
+  - MLP: weights plus 6 normalization floats.
+  - KRR: n × (4 features + 3 coefficients).
+  - GP variances: the Cholesky factor in addition.

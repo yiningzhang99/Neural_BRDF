@@ -1,0 +1,10 @@
+# GGX baseline, small-sample regime (T5 / T8).
+method: ggx
+variant: default
+sizes: [128, 256, 512, 1024]
+seeds: [0, 1, 2]
+fixed:
+  n_random_inits: 8          # + 3 alphas x 2 ks scales deterministic inits = 14 starts
+  alphas: [0.05, 0.2, 0.5]
+  ks_scales: [0.1, 1.0]
+  max_nfev: 2000

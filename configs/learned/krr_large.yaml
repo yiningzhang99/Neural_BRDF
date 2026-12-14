@@ -1,0 +1,14 @@
+# KRR at larger n (optional extension, see README "KRR scaling").
+# n x n float64 Gram matrix: 10k -> 0.8 GB, 20k -> 3.2 GB, 50k -> 20 GB, 100k -> 80 GB.
+# 10k runs anywhere (laptop / Colab T4). 100k needs a single H200 (141 GB; Gram matrix is
+# factorized in place, so peak ~ one 80 GB matrix + small blocks). "all" is infeasible (~8.6 TB).
+method: krr
+variant: default
+sizes: [10000, 100000]
+seeds: [0]
+grid:
+  lengthscale: [0.05, 0.1, 0.2, 0.4, 0.8]
+  lam: [0.00001, 0.0001, 0.001, 0.01]
+fixed:
+  dtype: float64
+  pred_batch: 4096

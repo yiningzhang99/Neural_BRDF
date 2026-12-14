@@ -1,0 +1,18 @@
+# MLP, small-sample regime (T6 / T8). Width is a SWEEP (each width reported);
+# lr / weight decay are a GRID (picked on validation).  Full-batch training (batch >= n).
+method: mlp
+variant: "w{width}"
+sizes: [128, 256, 512, 1024]
+seeds: [0, 1, 2]
+sweep:
+  width: [16, 32, 64]
+grid:
+  lr: [0.001, 0.003, 0.01]
+  weight_decay: [0.0, 0.0001]
+fixed:
+  depth: 2                   # hidden layers
+  batch_size: 8192
+  max_epochs: 1000000
+  max_steps: 10000
+  eval_every_steps: 50
+  patience_steps: 2000
