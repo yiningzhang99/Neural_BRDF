@@ -144,3 +144,17 @@ def test_mlp_checkpoint_resume(tmp_path):
     m2 = MLPModel(**kw); info2 = m2.fit(d, d)            # resumes at the end: no extra training
     assert info2["steps"] == 400
     assert np.allclose(m1.predict(d), m2.predict(d), atol=1e-6)
+
+
+@pytest.mark.skipif(not __import__("torch").cuda.is_available(), reason="needs CUDA")
+def test_mlp_checkpoint_resume_cuda(tmp_path):
+    """Resume on GPU from a checkpoint written mid-run (the case that crashed on Colab)."""
+    from brdf.learned.neural.mlp import MLPModel
+
+    d = random_data(512)
+    ck = tmp_path / "run.pt"
+    kw = dict(width=16, batch_size=128, eval_every_steps=40, patience_steps=10**9,
+              device="cuda", ckpt_path=str(ck), ckpt_every_s=0.0)
+    MLPModel(max_steps=200, **kw).fit(d, d)                  # leaves a checkpoint at step 200
+    info = MLPModel(max_steps=400, **kw).fit(d, d)           # longer run resumes from it
+    assert info["steps"] == 400

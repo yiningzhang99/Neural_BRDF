@@ -59,7 +59,9 @@ def train(net: nn.Module, x: torch.Tensor, y: torch.Tensor, val: tuple | None,
     history = []
     ckpt = Path(cfg.ckpt_path) if cfg.ckpt_path else None
     if ckpt is not None and ckpt.exists():
-        s = torch.load(ckpt, map_location=x.device, weights_only=False)
+        # load on CPU: RNG states must stay CPU ByteTensors; load_state_dict moves weights and
+        # optimizer state to the model's device itself
+        s = torch.load(ckpt, map_location="cpu", weights_only=False)
         net.load_state_dict(s["net"]); opt.load_state_dict(s["opt"]); sched.load_state_dict(s["sched"])
         start_epoch, best_val, best_state, bad = s["epoch"], s["best_val"], s["best_state"], s["bad"]
         last_eval = s.get("last_eval", start_epoch * steps_per_epoch)
