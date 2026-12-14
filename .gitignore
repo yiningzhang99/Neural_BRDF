@@ -25,3 +25,6 @@ Thumbs.db
 
 # job logs
 logs/
+
+# machine-specific environment for cluster jobs
+cluster/env.sh
