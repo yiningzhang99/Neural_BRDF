@@ -22,3 +22,4 @@
 - 2026-12-14 Grazing sensitivity (05_grazing_sensitivity.py, GGX+KRR, n=1024): dropping min cos <= 0.25 (24% of test) lowers GGX nickel 0.457 -> 0.219 (refit) and KRR 0.126 -> 0.099; KRR beats GGX in every setting (ranking robust). Results in results/sensitivity/.
 - 2026-12-14 T10 GGX large (laptop CPU): test log-RMSE flat from n=1024 to all (pink-felt 0.111, nickel 0.456, gold 0.508). Full-data fit 6–10 min per material. Cluster GGX job cancelled (duplicate).
 - 2026-12-14 Fixes: MLP checkpoints are now time-based (60 s; per-epoch saves to Drive dominated n=10k), and resume loads on CPU (crash on Colab: "RNG state must be a torch.ByteTensor"). MLP small: pink-felt done (laptop), gold done (Colab), nickel running (laptop). Colab KRR 10k: pink-felt 0.038, nickel 0.057, gold 0.033.
+- 2026-12-14 18:12 run.py configs/learned/mlp_small.yaml shard 0: 36 runs done
