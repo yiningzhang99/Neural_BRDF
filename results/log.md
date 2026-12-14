@@ -15,3 +15,4 @@
 - 2026-12-14 Cluster (Bouchet) env ready (torch 2.9.1+cu128, tests pass, split fingerprint matches). Submitted KRR 10k/100k (H200/B200), redundant MLP-large (8 shards) and GGX-large (CPU); all pending (MGHPCC chiller maintenance until 12-18, low fairshare). MLP small: laptop runs pink-felt, Colab runs gold-metallic-paint + nickel, then MLP large, KRR 10k, GGX large.
 - 2026-12-14 T9 extended: continuous type-II ML (L-BFGS-B over log ℓ, log λ) added. nickel mean test log-RMSE (3 seeds) val / grid-evidence / continuous-evidence: n=256 0.263 / 0.377 / 0.314; n=1024 0.126 / 0.128 / 0.123. ±2σ coverage 0.92–0.95. GP mean == KRR (max diff 0).
 - 2026-12-14 T12 appendix material drafted: docs/appendix_notes.md.
+- 2026-12-14 16:25 run.py configs/learned/mlp_small.yaml shard 0: 32 runs done

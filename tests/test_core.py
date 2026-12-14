@@ -129,3 +129,18 @@ def test_gp_evidence_optimization_improves_on_start():
     start = GPModel(lengthscale=0.8, lam=1e-2, device="cpu"); start.fit(tr)
     opt, res = GPModel.fit_by_evidence(tr, 0.8, 1e-2, device="cpu")
     assert opt.log_marginal_likelihood() >= start.log_marginal_likelihood() - 1e-6
+
+
+def test_mlp_checkpoint_resume(tmp_path):
+    """A finished run leaves a checkpoint; rerunning resumes from it instead of retraining."""
+    from brdf.learned.neural.mlp import MLPModel
+
+    d = random_data(512)
+    ck = tmp_path / "run.pt"
+    kw = dict(width=16, batch_size=128, max_steps=400, eval_every_steps=40, patience_steps=10**9,
+              device="cpu", ckpt_path=str(ck), ckpt_every_s=0.0)
+    m1 = MLPModel(**kw); info1 = m1.fit(d, d)
+    assert ck.exists() and info1["steps"] == 400
+    m2 = MLPModel(**kw); info2 = m2.fit(d, d)            # resumes at the end: no extra training
+    assert info2["steps"] == 400
+    assert np.allclose(m1.predict(d), m2.predict(d), atol=1e-6)

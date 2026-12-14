@@ -34,7 +34,7 @@ class MLPModel(BRDFModel):
     def __init__(self, width: int = 32, depth: int = 2, lr: float = 3e-3, weight_decay: float = 0.0,
                  batch_size: int = 8192, max_epochs: int = 2000, max_steps: int = 20000,
                  eval_every_steps: int = 100, patience_steps: int = 5000, device: str = "auto",
-                 ckpt_path: str | None = None, ckpt_every: int = 1, seed: int = 0, **kw):
+                 ckpt_path: str | None = None, ckpt_every_s: float = 60.0, seed: int = 0, **kw):
         super().__init__(width=width, depth=depth, lr=lr, weight_decay=weight_decay,
                          batch_size=batch_size, max_epochs=max_epochs, max_steps=max_steps,
                          eval_every_steps=eval_every_steps, patience_steps=patience_steps, **kw)
@@ -43,7 +43,7 @@ class MLPModel(BRDFModel):
         self.tc = TrainConfig(lr=lr, weight_decay=weight_decay, batch_size=batch_size,
                               max_epochs=max_epochs, max_steps=max_steps,
                               eval_every_steps=eval_every_steps, patience_steps=patience_steps,
-                              ckpt_path=ckpt_path, ckpt_every=ckpt_every)
+                              ckpt_path=ckpt_path, ckpt_every_s=ckpt_every_s)
         self.net = None
         self.y_mean = self.y_std = None
 

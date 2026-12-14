@@ -1,4 +1,4 @@
-# MLP, large-sample regime (T6 / T10). Meant for Colab / cluster GPU; checkpoints every epoch.
+# MLP, large-sample regime (T6 / T10). Meant for Colab / cluster GPU; checkpoints every 60 s.
 method: mlp
 variant: "w{width}"
 sizes: [10000, 100000, all]
@@ -16,4 +16,4 @@ fixed:
   max_steps: 200000
   eval_every_steps: 500
   patience_steps: 20000
-  ckpt_every: 1
+  ckpt_every_s: 60          # checkpoint by wall time (an epoch at n=10k is only 2 steps)

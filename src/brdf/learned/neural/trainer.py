@@ -4,14 +4,17 @@ Whole dataset lives on the GPU; minibatches are random index slices (fast for ti
 where launching kernels, not FLOPs, is the bottleneck).
 
 Checkpointing: if TrainConfig.ckpt_path is set, the full state (weights, optimizer, scheduler,
-epoch, best weights, early-stopping counter, RNG) is written every `ckpt_every` epochs
-(atomically: write tmp then rename). Re-running the same job resumes from it.
+epoch, best weights, early-stopping counter, RNG) is written at most every `ckpt_every_s` seconds
+of wall time, and at the end / on early stop (atomically: write tmp then rename). Time-based, not
+per-epoch: with n = 10k an epoch is only 2 steps, and per-epoch saves to a network drive (Colab +
+Google Drive) would dominate the run time. Re-running the same job resumes from the checkpoint.
 """
 from __future__ import annotations
 
 import copy
 import math
 import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,7 +32,7 @@ class TrainConfig:
     eval_every_steps: int = 100  # validate (at an epoch boundary) once this many steps passed
     patience_steps: int = 5000   # stop when val has not improved for this many steps
     ckpt_path: str | None = None
-    ckpt_every: int = 1
+    ckpt_every_s: float = 60.0   # checkpoint at most this often (seconds)
     min_delta: float = 1e-6
 
 
@@ -73,12 +76,15 @@ def train(net: nn.Module, x: torch.Tensor, y: torch.Tensor, val: tuple | None,
         net.train()
         return v
 
-    epoch = start_epoch
+    epochs_done = start_epoch
     stopped_early = False
+    tot = torch.zeros((), device=x.device)   # accumulate on device: sync only at evaluation
+    seen = 0
+    last_ckpt = time.monotonic()
     net.train()
     for epoch in range(start_epoch, max_epochs):
+        epochs_done = epoch + 1
         perm = torch.randperm(n, device=x.device)
-        tot = torch.zeros((), device=x.device)        # accumulate on device: no per-step sync
         for i in range(steps_per_epoch):
             idx = perm[i * bs:(i + 1) * bs]
             opt.zero_grad(set_to_none=True)
@@ -87,10 +93,12 @@ def train(net: nn.Module, x: torch.Tensor, y: torch.Tensor, val: tuple | None,
             opt.step()
             sched.step()
             tot += loss.detach() * len(idx)
-        train_loss = (tot / n).item()
+            seen += len(idx)
 
         step = (epoch + 1) * steps_per_epoch
         if val is not None and (step - last_eval >= cfg.eval_every_steps or epoch + 1 == max_epochs):
+            train_loss = (tot / max(seen, 1)).item()      # mean train loss since last eval (one sync)
+            tot.zero_(); seen = 0
             v = evaluate()
             history.append((step, train_loss, v))
             if v < best_val - cfg.min_delta:
@@ -102,8 +110,9 @@ def train(net: nn.Module, x: torch.Tensor, y: torch.Tensor, val: tuple | None,
             if bad >= cfg.patience_steps:
                 stopped_early = True
 
-        if ckpt is not None and ((epoch + 1) % cfg.ckpt_every == 0 or stopped_early
+        if ckpt is not None and (time.monotonic() - last_ckpt >= cfg.ckpt_every_s or stopped_early
                                  or epoch + 1 == max_epochs):
+            last_ckpt = time.monotonic()
             _save(ckpt, {"net": net.state_dict(), "opt": opt.state_dict(),
                          "sched": sched.state_dict(), "epoch": epoch + 1, "best_val": best_val,
                          "best_state": best_state, "bad": bad, "last_eval": last_eval, "history": history,
@@ -114,6 +123,6 @@ def train(net: nn.Module, x: torch.Tensor, y: torch.Tensor, val: tuple | None,
 
     if best_state is not None:
         net.load_state_dict(best_state)
-    return {"epochs": epoch + 1, "steps": (epoch + 1) * steps_per_epoch,
+    return {"epochs": epochs_done, "steps": epochs_done * steps_per_epoch,
             "best_val_mse_std": best_val, "stopped_early": stopped_early,
             "final_train_mse_std": history[-1][1] if history else None}
