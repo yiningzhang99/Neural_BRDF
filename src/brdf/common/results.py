@@ -50,6 +50,11 @@ def load_runs(results_dir: str | Path) -> pd.DataFrame:
     if not files:
         return pd.DataFrame(columns=COLUMNS)
     df = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
+    # n is "128" in a file that also holds "all" but 128 in an all-numeric file: normalize types
+    # before comparing, or duplicates across files are missed
+    df["n"] = df["n"].astype(str)
+    df["seed"] = df["seed"].astype(int)
+    df["variant"] = df["variant"].astype(str)
     # the same run may exist twice (e.g. laptop + cluster both ran it): keep the earliest
     key = ["material", "method", "variant", "n", "seed"]
     df = df.sort_values("timestamp").drop_duplicates(subset=key, keep="first")
