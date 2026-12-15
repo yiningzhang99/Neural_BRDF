@@ -10,7 +10,7 @@ cells, min(cos θi, cos θo) <= THR, WITHOUT touching the main splits or results
           the filtered validation set.
 
     python experiments/05_grazing_sensitivity.py                         # GGX + KRR, CPU
-    python experiments/05_grazing_sensitivity.py --methods mlp --sizes 1024 --device cuda
+    python experiments/05_grazing_sensitivity.py --methods mlp --sizes 1024 --variants w64 --device cuda
 
 Output: results/sensitivity/grazing_<method>.csv  (one row per material x method x variant x n x seed
 x threshold x mode) and a summary figure results/sensitivity/grazing_n<n>.png.
@@ -53,6 +53,7 @@ def main():
     ap.add_argument("--sizes", nargs="*", type=int, default=[128, 256, 512, 1024])
     ap.add_argument("--seeds", nargs="*", type=int, default=[0, 1, 2])
     ap.add_argument("--thresholds", nargs="*", type=float, default=[0.1, 0.25])
+    ap.add_argument("--variants", nargs="*", help="only these variants, e.g. w64 (default: all)")
     ap.add_argument("--device", default="cpu")
     args = ap.parse_args()
     cfg = load_common()
@@ -75,6 +76,8 @@ def main():
             for n, seed in itertools.product(args.sizes, args.seeds):
                 main_rows = runs[(runs.material == mat_name) & (runs.method == method)
                                  & (runs.n == str(n)) & (runs.seed == seed)]
+                if args.variants:
+                    main_rows = main_rows[main_rows.variant.isin(args.variants)]
                 if main_rows.empty:
                     print(f"[skip] no main {method} run for {mat_name} n={n} s={seed}")
                     continue
