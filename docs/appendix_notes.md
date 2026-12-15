@@ -248,14 +248,23 @@ Test log-RMSE at n = 1024, mean over 3 seeds (`results/tables/grazing_n1024.md`,
 | material | method | all cells | t = 0.1 same | t = 0.1 refit | t = 0.25 same | t = 0.25 refit |
 |---|---|---|---|---|---|---|
 | pink-felt | GGX | 0.112 | 0.078 | 0.070 | 0.070 | 0.046 |
+| pink-felt | MLP w64 | 0.050 | 0.031 | 0.031 | 0.016 | 0.012 |
 | pink-felt | KRR | 0.060 | 0.041 | 0.036 | 0.029 | 0.014 |
 | nickel | GGX | 0.457 | 0.282 | 0.257 | 0.260 | 0.219 |
+| nickel | MLP w64 | 0.092 | 0.084 | 0.080 | 0.072 | 0.065 |
 | nickel | KRR | 0.126 | 0.113 | 0.115 | 0.104 | 0.099 |
 | gold-metallic-paint | GGX | 0.509 | 0.376 | 0.359 | 0.306 | 0.254 |
+| gold-metallic-paint | MLP w64 | 0.068 | 0.052 | 0.058 | 0.044 | 0.035 |
 | gold-metallic-paint | KRR | 0.091 | 0.072 | 0.075 | 0.063 | 0.046 |
 
-All errors drop when grazing cells are removed, GGX's the most (its error sits near grazing, I.1).
-The ranking never changes. **[after runs]** MLP rows.
+All errors drop when grazing cells are removed. GGX's drops the most, since its error sits near
+grazing (I.1). The ranking MLP < KRR < GGX holds in every cell of the table. The MLP was checked
+at its widest setting (w64) only.
+
+*Same-model* rows are a deterministic refit with the main run's hyper-parameters. For GGX, KRR and
+MLP on pink-felt and nickel they reproduce the main-table error exactly. The gold-metallic-paint
+MLP main runs were trained on a T4 and the refit ran on the RTX 2060, so those differ by at most
+0.0007, far below the spread across seeds.
 
 ### I.3 GP: choice of hyper-parameter selection rule (nickel)
 

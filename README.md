@@ -28,10 +28,13 @@ src/brdf/
     kernel/          rbf.py (shared kernel), krr.py (KRRModel), gp.py (GPModel)
 configs/             common.yaml (shared settings) + analytic/*.yaml + learned/*.yaml
 experiments/         00_download_merl, 00_check_env, 01_inspect_merl, 02_make_splits,
-                     run.py (generic runner), 03_gp_uncertainty, 04_slice_comparison, make_figures
-cluster/             colab_runner.ipynb, slurm_template.sh
+                     run.py (generic runner), 03_gp_uncertainty, 04_slice_comparison,
+                     05_grazing_sensitivity, make_figures
+cluster/             colab_runner.ipynb, slurm_template.sh, env.example.sh
 tests/               unit tests (pytest)
-results/             runs_*.csv (one row per run), log.md, figures/, tables/
+docs/                appendix_notes.md (technical details for the report appendix)
+results/             runs_*.csv (one row per run), gp_uncertainty.csv, sensitivity/, log.md,
+                     figures/, tables/
 ```
 
 ## Setup
@@ -43,7 +46,7 @@ conda activate brdf
 pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu124
 pip install -r requirements.txt
 pip install -e .
-pytest -q                                  # 12 tests, about 10 s
+pytest -q                                  # 15 tests, about 10 s (one is skipped without CUDA)
 ```
 
 ## Data
@@ -72,11 +75,16 @@ python experiments/run.py --config configs/learned/krr_small.yaml
 python experiments/run.py --config configs/learned/gp.yaml
 python experiments/run.py --config configs/analytic/ggx_large.yaml
 python experiments/run.py --config configs/learned/mlp_large.yaml
-python experiments/run.py --config configs/learned/krr_large.yaml   # optional KRR at n = 10k
+python experiments/run.py --config configs/learned/krr_large.yaml   # KRR at 10k and 100k (100k needs ~90 GB GPU)
 python experiments/03_gp_uncertainty.py
 python experiments/04_slice_comparison.py --n 1024
+python experiments/05_grazing_sensitivity.py                         # GGX + KRR, CPU
+python experiments/05_grazing_sensitivity.py --methods mlp --sizes 1024 --variants w64 --device cuda
 python experiments/make_figures.py
 ```
+
+`make_figures.py` only reads the committed CSVs, so every figure and table in `results/` can be
+rebuilt without the MERL data or a GPU.
 
 - **Resume.** Rerunning a config skips any (material, method, variant, n, seed) already in
   `results/runs_*.csv`. MLP runs resume from `checkpoints/`.
@@ -94,12 +102,16 @@ python experiments/make_figures.py
 
 ### Approximate cost
 
-| job | laptop RTX 2060 | notes |
+Measured wall-clock time for the whole hyper-parameter search of one (n, seed):
+
+| job | time | notes |
 |---|---|---|
-| GGX, small sizes | ~2 s per fit | CPU (scipy) |
-| MLP, small sizes (216 fits) | **~2 h** | about 2.5 ms per step on Windows/WDDM, overhead-bound; run on cluster/Colab |
-| KRR / GP, small sizes | seconds | GPU, float64 |
-| MLP, large sizes | hours | cluster/Colab; checkpoints every epoch |
+| GGX, n ≤ 1024 | ~1 s | CPU (scipy), 14 starts |
+| GGX, 10k / 100k / all | 2–10 min | CPU |
+| MLP, n ≤ 1024 | 1.5–2.5 min per width (6 configs) | T4 or RTX 2060; 3.8 GPU-hours for all 108 runs |
+| MLP, 10k / 100k / all | 10–14 min per width (2 configs) | T4 or RTX 2060; checkpoints every 60 s |
+| KRR / GP, n ≤ 1024 | < 1 s (48 configs) | GPU, float64 |
+| KRR, 10k | ~33 s (20 configs) | T4 |
 
 ### KRR scaling (Gram matrix is n x n, float64, factorized in place)
 
@@ -132,3 +144,15 @@ python experiments/make_figures.py
   - MLP: weights plus 6 normalization floats.
   - KRR: n × (4 features + 3 coefficients).
   - GP variances: the Cholesky factor in addition.
+
+## Results
+
+- `results/tables/summary_n1024.md`: every method at n = 1024 (mean ± sd over 3 seeds).
+- `results/tables/summary_large.md`: 10k / 100k / all side by side.
+- `results/tables/summary_all.csv`: every material × method × variant × n.
+- `results/tables/grazing_n1024.md`: grazing-angle sensitivity.
+- `results/figures/`: error vs n (`err_vs_n_*`), error vs storage (`err_vs_storage_*`), GP
+  uncertainty and selection (`gp/`), slices and error maps (`slices/`), ground truth (`truth/`),
+  and grazing sensitivity.
+- `results/log.md`: a dated log of what ran where.
+- `docs/appendix_notes.md`: the technical details behind every number.
