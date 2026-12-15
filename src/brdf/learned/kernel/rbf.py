@@ -19,9 +19,15 @@ def rbf(a: torch.Tensor, b: torch.Tensor, lengthscale: float) -> torch.Tensor:
     return d.mul_(-0.5 / lengthscale**2).exp_()
 
 
-def rbf_gram_plus_diag(x: torch.Tensor, lengthscale: float, diag: float, block: int = 8192) -> torch.Tensor:
-    """K(x, x) + diag * I, built in row blocks to keep temporaries small for large n."""
+def rbf_gram_plus_diag(x: torch.Tensor, lengthscale: float, diag: float, block: int | None = None) -> torch.Tensor:
+    """K(x, x) + diag * I, built in row blocks to keep temporaries small for large n.
+
+    Default block: about 2^25 entries (256 MB in float64) per temporary, so at n = 100k the
+    temporaries add ~1 GB to the 74.5 GiB Gram matrix instead of ~13 GB with 8192-row blocks.
+    """
     n = len(x)
+    if block is None:
+        block = max(64, min(8192, 2**25 // max(n, 1)))
     K = torch.empty((n, n), dtype=x.dtype, device=x.device)
     for i in range(0, n, block):
         K[i:i + block] = rbf(x[i:i + block], x, lengthscale)

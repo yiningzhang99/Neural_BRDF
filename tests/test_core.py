@@ -112,6 +112,25 @@ def test_krr_matches_dense_solve():
     assert np.allclose(m.predict(te), k(Xs, X) @ alpha + tr.y.mean(0), atol=1e-7)
 
 
+@pytest.mark.skipif(not __import__("torch").cuda.is_available(), reason="needs CUDA")
+def test_krr_peak_memory_is_one_gram(monkeypatch):
+    """KRR at 100k only fits an 80 GB GPU if the fit never holds a second n x n copy.
+    Small row blocks make the Gram temporaries negligible here, as they are at n = 100k."""
+    import torch
+    import brdf.learned.kernel.krr as krr
+    from brdf.learned.kernel.krr import KRRModel
+    from brdf.learned.kernel.rbf import rbf_gram_plus_diag
+
+    monkeypatch.setattr(krr, "rbf_gram_plus_diag", lambda x, ls, d: rbf_gram_plus_diag(x, ls, d, block=128))
+    tr = random_data(4000, seed=6)
+    torch.cuda.synchronize(); torch.cuda.empty_cache(); torch.cuda.reset_peak_memory_stats()
+    base = torch.cuda.memory_allocated()
+    KRRModel(lengthscale=0.25, lam=1e-3, device="cuda").fit(tr)
+    torch.cuda.synchronize()
+    gram = 4000**2 * 8
+    assert torch.cuda.max_memory_allocated() - base < 1.3 * gram
+
+
 def test_mlp_fits_small_problem():
     from brdf.learned.neural.mlp import MLPModel
 

@@ -45,15 +45,20 @@ class KRRModel(BRDFModel):
         Y = self._t(y - self.y_mean)
         ls, lam = self.hparams["lengthscale"], self.hparams["lam"]
         K = rbf_gram_plus_diag(self.X, ls, lam + self.jitter)
-        # in-place factorization: K's memory is reused for L, so peak memory is ONE n x n matrix
-        # (100k points in float64 = 80 GB fits a single H200; a separate output would need 160 GB)
+        # In-place factorization, so peak memory is ONE n x n matrix (100k points in float64 =
+        # 74.5 GiB). K is symmetric, so the view K.mT is the same matrix in column-major layout,
+        # which LAPACK/cuSOLVER factor in place. Factoring the row-major K, or calling
+        # cholesky_solve, makes torch copy the whole matrix (measured: peak = 2x the Gram).
+        L = K.mT
         info = torch.empty((), dtype=torch.int32, device=self.device)
-        torch.linalg.cholesky_ex(K, out=(K, info))
+        torch.linalg.cholesky_ex(L, out=(L, info))
         if int(info) != 0:
             raise np.linalg.LinAlgError(f"Cholesky failed (lengthscale={ls}, lam={lam}); increase lam")
-        L = K
+        # Only the lower triangle of L is the factor (the upper one still holds K); every use of
+        # self.L (here and in the GP) reads the lower triangle or the diagonal only.
         self.L = L
-        self.alpha = torch.cholesky_solve(Y, L)          # (n, 3)
+        Z = torch.linalg.solve_triangular(L, Y, upper=False)
+        self.alpha = torch.linalg.solve_triangular(L.mT, Z, upper=True)          # (n, 3)
         return Y
 
     def fit(self, train: BRDFData, val: BRDFData | None = None) -> dict:
