@@ -27,3 +27,4 @@
 - 2026-12-14 Fix: load_runs normalizes n/seed/variant dtypes before de-duplicating (n was '128' vs 128 across files, so laptop/Colab duplicates were kept).
 - 2026-12-15 02:04 run.py configs/learned/mlp_large.yaml shard 0: 9 runs done
 - 2026-12-15 02:04 MLP large gold-metallic-paint done on laptop (RTX 2060, 9 jobs, ~2.3h). test log-RMSE w16/w32/w64: 10k .0550/.0394/.0329, 100k .0508/.0373/.0266, all .0481/.0369/.0261. Remaining MLP large: nickel 100k w32/w64 + all x3 (Colab).
+- 2026-12-15 16:59 Figures/tables: summary_large, GP selection-rule figure, grazing sensitivity figure+table; readable log ticks. Appendix: search cost, compute table, deviations, section I (GGX bias, grazing sensitivity, GP selection). Colab running nickel MLP large (5 jobs).

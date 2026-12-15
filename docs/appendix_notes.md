@@ -159,16 +159,27 @@ f(wi, wo) = kd/π + ks · D(h) · G(wi, wo) · F(wi·h) / (4 cos θi cos θo)
 | KRR | 48 (small n) / 20 (large n) | validation log-RMSE |
 | GP | the KRR grid, plus one continuous optimization | val, grid evidence, or continuous evidence |
 
-KRR tries more configurations than MLP, but each KRR fit is much cheaper (one Cholesky against
-thousands of Adam steps), so the budgets in compute time are of the same order.
-**[after runs]** Add the measured total search time per method from `extra.search_time_s`.
+Measured search cost: wall-clock time for all configurations of one (n, seed), from
+`extra.search_time_s`.
+
+| method | small n (≤ 1024) | large n |
+|---|---|---|
+| GGX | ≈ 1 s (CPU) | 2–10 min (CPU; n = all is the slowest) |
+| KRR | ≈ 0.6 s for 48 configurations (RTX 2060) | ≈ 33 s for 20 configurations at 10k (T4) |
+| GP | ≈ 0.6 s (same grid) | – |
+| MLP | 1.5–2.5 min per width for 6 configurations (T4 / RTX 2060) | 10–14 min per width for 2 configurations |
+
+Over the whole small-sample regime the MLP search took about 3.8 GPU-hours. KRR, GP and GGX together
+took under a minute. KRR tries more configurations, but each costs one Cholesky against thousands of
+Adam steps, so the MLP receives by far the larger compute budget. KRR's larger grid gives it no
+compute advantage.
 
 ## G. Compute
 
 | where | hardware | used for |
 |---|---|---|
-| laptop | RTX 2060 Max-Q 6 GB, Windows, torch 2.5.1+cu124 | GGX, KRR and GP at small n; MLP at small n for pink-felt |
-| Colab (free) | Tesla T4 15 GB, torch 2.14.1+cu130 | MLP at small n for gold-metallic-paint and nickel; MLP at large n; KRR at 10k; GGX at large n |
+| laptop | RTX 2060 Max-Q 6 GB, Windows, torch 2.5.1+cu124 | GGX at all n (CPU); KRR and GP at small n; MLP at small n for pink-felt and nickel; MLP at large n for gold-metallic-paint |
+| Colab (free) | Tesla T4 15 GB, torch 2.14.1+cu130 | MLP at small n for gold-metallic-paint; MLP at large n for pink-felt and nickel; KRR at 10k |
 | Yale Bouchet | H200 / B200 (141–180 GB), torch 2.9.1+cu128 | KRR at 100k (needs about 90 GB of GPU memory) |
 
 **KRR / GP scaling.** Memory is O(n²) and time is O(n³).
@@ -193,3 +204,70 @@ factor, so it scales worse than KRR at prediction time.
   same as `scipy.linalg.cho_factor` / `cho_solve`, used so that large n can run on a GPU.
 - **Large-sample comparison.** Only MLP and GGX are compared at large n (plus KRR up to 100k as an
   extension). The full-data KRR cost is estimated, not run.
+- **Large-sample MLP budget.** Two learning rates {10⁻³, 3·10⁻³}, no weight decay, at most 200,000
+  Adam steps with patience 20,000. 14 of the 22 large-sample fits run so far reached the step cap
+  without early stopping. The large-n MLP errors are therefore an upper bound on what the
+  architecture can reach with longer training.
+- **Duplicate runs.** Some configurations ran on two machines: GGX at large n on the laptop and on
+  Colab, and two small-n MLP runs for nickel. `load_runs` keeps the earlier copy. The GGX copies
+  agree to all printed digits (CPU, deterministic). The MLP copies differ by 0.003–0.005 log-RMSE
+  because GPU kernels differ between the RTX 2060 and the T4, which is well within the seed spread.
+- **Added analyses.** The grazing-angle sensitivity check and the continuous evidence maximization
+  for the GP were not in the original plan. Both are additive and leave the main protocol unchanged
+  (section I).
+
+## I. Supplementary analyses
+
+### I.1 Why GGX does not improve with more data
+
+GGX test error is flat from n = 128 to the full table (pink-felt 0.114 → 0.111, nickel 0.463 → 0.456,
+gold-metallic-paint 0.511 → 0.508). Three checks show that this is model bias, not a fitting problem:
+
+- **Optimization.** On gold-metallic-paint at n = 1024, 14 and 70 starting points reach the same
+  training loss (log-RMSE 0.5069), so more restarts do not help.
+- **Fitted parameters.** On gold-metallic-paint the fit drives F0 to 1 and the diffuse albedo kd to 0.
+  One specular lobe with Schlick Fresnel is all the model has, so it uses all of it.
+- **Where the error is.** Error maps over (θh, θd) concentrate the error at θd > 80° and θh > 60°.
+  There the GGX Fresnel and shadowing terms rise towards grazing in a way the measured data does not
+  (`results/figures/slices/errmap_*_ggx_n1024.png`).
+
+### I.2 Grazing-angle sensitivity
+
+Question: does the ranking depend on near-grazing cells, where measurements are least reliable?
+`experiments/05_grazing_sensitivity.py` repeats the n = 1024 comparison with cells removed where
+min(cos θi, cos θo) ≤ t, for t ∈ {0.1, 0.25}. These thresholds keep 90% and 76% of the test cells.
+There are two modes:
+
+- *same model*: the main-table model, scored on the filtered test set only;
+- *refit*: training subset, validation set and test set are all filtered, using the same nested
+  permutation as the main runs, and hyper-parameters are re-selected on the filtered validation set.
+
+Test log-RMSE at n = 1024, mean over 3 seeds (`results/tables/grazing_n1024.md`,
+`results/figures/grazing_sensitivity_n1024.png`):
+
+| material | method | all cells | t = 0.1 same | t = 0.1 refit | t = 0.25 same | t = 0.25 refit |
+|---|---|---|---|---|---|---|
+| pink-felt | GGX | 0.112 | 0.078 | 0.070 | 0.070 | 0.046 |
+| pink-felt | KRR | 0.060 | 0.041 | 0.036 | 0.029 | 0.014 |
+| nickel | GGX | 0.457 | 0.282 | 0.257 | 0.260 | 0.219 |
+| nickel | KRR | 0.126 | 0.113 | 0.115 | 0.104 | 0.099 |
+| gold-metallic-paint | GGX | 0.509 | 0.376 | 0.359 | 0.306 | 0.254 |
+| gold-metallic-paint | KRR | 0.091 | 0.072 | 0.075 | 0.063 | 0.046 |
+
+All errors drop when grazing cells are removed, GGX's the most (its error sits near grazing, I.1).
+The ranking never changes. **[after runs]** MLP rows.
+
+### I.3 GP: choice of hyper-parameter selection rule (nickel)
+
+Test log-RMSE, mean over 3 seeds (`results/figures/gp/gp_selection_vs_n.png`):
+
+| n | validation (grid) | evidence (grid) | evidence (L-BFGS-B) |
+|---|---|---|---|
+| 128 | 0.437 | 0.478 | 0.471 |
+| 256 | 0.263 | 0.377 | 0.314 |
+| 512 | 0.163 | 0.182 | 0.184 |
+| 1024 | 0.126 | 0.128 | 0.123 |
+
+Validation selection is best up to n = 512. At n = 1024 the three rules are within 0.005. The ±2σ
+predictive coverage is 0.91–0.95 for all rules, slightly below the nominal 0.954, so the GP is mildly
+overconfident.
