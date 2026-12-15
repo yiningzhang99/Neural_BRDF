@@ -25,3 +25,5 @@
 - 2026-12-14 18:12 run.py configs/learned/mlp_small.yaml shard 0: 36 runs done
 - 2026-12-14 Colab results merged (runs_e30d18adda44_*): gold MLP small complete -> small-sample regime COMPLETE for all methods/materials. MLP large: pink-felt 10k/100k/all done (all w64: 0.0187), nickel 10k done + 100k w16; Colab GPU quota exhausted. Remaining: 14 MLP-large jobs (nickel 100k w32/w64 + all x3, gold x9), ~10.5 min/job on T4, ~17 min/job on laptop. Most large fits hit the 200k-step cap (not early-stopped).
 - 2026-12-14 Fix: load_runs normalizes n/seed/variant dtypes before de-duplicating (n was '128' vs 128 across files, so laptop/Colab duplicates were kept).
+- 2026-12-15 02:04 run.py configs/learned/mlp_large.yaml shard 0: 9 runs done
+- 2026-12-15 02:04 MLP large gold-metallic-paint done on laptop (RTX 2060, 9 jobs, ~2.3h). test log-RMSE w16/w32/w64: 10k .0550/.0394/.0329, 100k .0508/.0373/.0266, all .0481/.0369/.0261. Remaining MLP large: nickel 100k w32/w64 + all x3 (Colab).
