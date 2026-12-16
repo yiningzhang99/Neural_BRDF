@@ -414,5 +414,5 @@ contains GGX's own misplaced peak and grazing rise, a sharper function than y it
   stored hyper-parameters. GGX and KRR reproduce the table exactly; GPU-trained MLPs differ by
   ≤ 0.0003; the CPU-trained hybrids, refitted on the GPU, differ by ≤ 0.004. Large-sample models are
   loaded, not refitted (MLP from its training checkpoint, Nyström from its saved coefficients) and
-  reproduce the table exactly. MLP n = all is shown only where its checkpoint is on the laptop
-  (gold-metallic-paint).
+  reproduce the table exactly. MLP n = all uses width 64 (18.7 KB) on all three materials; its
+  checkpoints were trained on Colab and copied to the laptop.

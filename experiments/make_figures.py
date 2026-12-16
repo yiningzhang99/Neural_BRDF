@@ -6,6 +6,7 @@ Outputs (results/figures/ and results/tables/):
     err_vs_n_small_<metric>.png    error vs training size, n in {128..1024}, mean ± sd over seeds
     err_vs_n_large_<metric>.png    MLP & GGX (and KRR if run) at 10k / 100k / all
     err_vs_storage_<material>.png  test log-RMSE vs storage bytes (log-log), MERL table as reference
+    err_vs_storage_all.png         the three storage panels in one row (main-text figure)
     summary_small.csv / .md        mean ± sd per method x material x n
     summary_main.csv / .md         method x material: log_rmse, linear_rmse, storage, train time
     summary_large.csv / .md        log-RMSE at 10k / 100k / all side by side, storage, train time
@@ -83,9 +84,34 @@ def plot_err_vs_n(df, materials, metric, out, title, xticks=None, xticklabels=No
 
 
 def plot_err_vs_storage(df, mat, out):
+    fig, ax = plt.subplots(figsize=(4.4, 3.2))
+    storage_panel(ax, df, mat)
+    ax.set_title(f"{mat}: accuracy vs storage")
+    ax.legend(fontsize=7, frameon=False)
+    fig.savefig(out, bbox_inches="tight"); plt.close(fig)
+
+
+def plot_err_vs_storage_all(df, materials, out):
+    """The three storage panels side by side with one legend (main-text figure)."""
+    fig, axes = plt.subplots(1, len(materials), figsize=(3.6 * len(materials), 3.0), squeeze=False)
+    for ax, mat in zip(axes[0], materials):
+        storage_panel(ax, df, mat)
+        ax.set_title(mat)
+    for ax in axes[0][1:]:
+        ax.set_ylabel("")
+    seen = {}
+    for ax in axes[0]:
+        for h, l in zip(*ax.get_legend_handles_labels()):
+            seen.setdefault(l, h)
+    fig.legend(list(seen.values()), list(seen), loc="upper center", ncol=len(seen), fontsize=7,
+               bbox_to_anchor=(0.5, 1.08), frameon=False)
+    fig.suptitle("Accuracy vs storage (one point per model size and n, mean over seeds; lines join n = all)", y=1.14, fontsize=10)
+    fig.savefig(out, bbox_inches="tight"); plt.close(fig)
+
+
+def storage_panel(ax, df, mat):
     # GP has KRR's mean (same points), the hybrids have their own figure: leave them out here
     d = df[(df.material == mat) & ~df.method.isin(("gp", "ggx_mlp", "ggx_krr"))]
-    fig, ax = plt.subplots(figsize=(4.4, 3.2))
     for method in [m for m in METHOD_STYLE if m in d.method.unique()]:
         s = d[d.method == method].groupby(["variant", "n"]).agg(
             storage=("storage_bytes", "mean"), err=("log_rmse", "mean")).reset_index()
@@ -102,9 +128,7 @@ def plot_err_vs_storage(df, mat, out):
             va="top", ha="right", fontsize=7, color="#555", transform=ax.get_xaxis_transform())
     ax.set_xscale("log"); log_yticks(ax)
     ax.set_xlabel("storage (bytes, float32)"); ax.set_ylabel(METRIC_LABEL["log_rmse"])
-    ax.set_title(f"{mat}: accuracy vs storage"); style_axes(ax)
-    ax.legend(fontsize=7, frameon=False)
-    fig.savefig(out, bbox_inches="tight"); plt.close(fig)
+    style_axes(ax)
 
 
 # GP hyper-parameter selection rules (03_gp_uncertainty.py). All three are "GP", so they are told apart
@@ -276,6 +300,7 @@ def main():
                           [1e4, 1e5, 1.036e6], ["10k", "100k", "all"])
     for mat in materials:
         plot_err_vs_storage(df, mat, figs / f"err_vs_storage_{mat}.png")
+    plot_err_vs_storage_all(df, materials, figs / "err_vs_storage_all.png")
 
     # tables
     agg = df.groupby(["material", "method", "variant", "n_num"]).agg(

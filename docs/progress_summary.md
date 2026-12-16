@@ -73,7 +73,7 @@ itself is 17.5 MB.
 | 2-lobe GGX baseline, small regime | done (large regime not run, see 4.5) |
 | Nyström KRR on all data, 5 storage levels × 3 materials | done |
 | GGX + residual hybrids (MLP, KRR), small regime | done (144 runs) |
-| Rendered-sphere comparison, two lights | done; MLP n = all shown for gold-metallic-paint only (nickel / pink-felt weights are on Colab) |
+| Rendered-sphere comparison, two lights | done, all three materials |
 | Figures, tables, appendix notes, README, unit tests (20 pass) | done |
 
 ## 4. Results
@@ -252,7 +252,7 @@ matched to the MLP byte for byte (1 seed, n = all):
 - Cost: one Nyström fit with m = 4096, including its hyper-parameter search, takes about
   8 minutes (RTX 2060, float64); one MLP width at n = all takes 10–14 minutes (2 configurations).
 
-![error vs storage, nickel](../results/figures/err_vs_storage_nickel.png)
+![error vs storage](../results/figures/err_vs_storage_all.png)
 
 ### 4.9 Physics prior + learned residual (small regime)
 
@@ -291,14 +291,16 @@ image (seed 0; n = 1024 unless noted):
 
 | material | light | GGX | KRR | MLP | GGX + MLP | MLP n = all | Nyström m = 4096, n = all |
 |---|---|---|---|---|---|---|---|
-| pink-felt | front / grazing | 35.4 / 30.2 | 42.1 / 38.1 | 43.6 / 38.5 | 44.0 / 38.0 | – | 49.9 / 44.2 |
-| nickel | front / grazing | 28.4 / 30.2 | 35.3 / 34.1 | 37.0 / 36.3 | 34.7 / 36.5 | – | 44.1 / 41.9 |
+| pink-felt | front / grazing | 35.4 / 30.2 | 42.1 / 38.1 | 43.6 / 38.5 | 44.0 / 38.0 | 50.2 / 45.0 | 49.9 / 44.2 |
+| nickel | front / grazing | 28.4 / 30.2 | 35.3 / 34.1 | 37.0 / 36.3 | 34.7 / 36.5 | 43.6 / 43.0 | 44.1 / 41.9 |
 | gold-metallic-paint | front / grazing | 24.3 / 23.0 | 42.0 / 39.8 | 42.5 / 39.3 | 41.3 / 39.6 | 46.5 / 43.2 | 47.5 / 44.0 |
 
 - GGX's errors are visible: a desaturated, greyish colour on gold-metallic-paint (PSNR 23–24 dB
   against ≥ 39 dB for every learned model), a uniform body on pink-felt where the felt darkens
   towards the rim, and a ring of error around the nickel highlight.
 - KRR at n = 1024 shows ripple artefacts on nickel; the MLP's errors are smaller and smoother.
+- On the full data the 18.7 KB MLP (w64) and the 115 KB Nyström model are within about 1 dB of
+  each other on every material and light; both are 3–7 dB above the best n = 1024 model.
 - Image PSNR and the table's log-RMSE rank the methods the same way, except that close pairs
   (within about 1 dB) can swap.
 

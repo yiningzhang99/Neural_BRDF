@@ -18,7 +18,7 @@ models are not refitted: MLP (n = all) loads the best weights from its training 
 loads its saved coefficients; missing ones are skipped with a message.
 
 Outputs (results/figures/render/, results/tables/):
-    spheres_<light>.png   rows = materials, columns = truth + models
+    spheres_<light>.png   rows = materials, columns = truth + models, PSNR under each model
     errors_<light>.png    per-pixel |rendered - truth| (sRGB, mean over RGB)
     render_metrics.csv    PSNR (tone-mapped sRGB) and log-RMSE of radiance, per material x light x model
 """
@@ -224,12 +224,12 @@ def main():
                         s.set_visible(False)
                     if i == 0:
                         ax.set_title(lab, fontsize=8)
-                    if kind == "errors" and (mat_name, light, lab) in psnr:
+                    if (mat_name, light, lab) in psnr:
                         ax.set_xlabel(f"{psnr[(mat_name, light, lab)]:.1f} dB", fontsize=7, labelpad=2)
                     if j == 0:
                         ax.set_ylabel(mat_name.replace("-metallic-paint", "\nmetallic-paint"), fontsize=8)
             a, _ = LIGHTS[light]
-            fig.suptitle(f"{'Rendered spheres' if kind == 'spheres' else '|render − truth| after tone mapping; PSNR below'}: "
+            fig.suptitle(f"{'Rendered spheres; PSNR below' if kind == 'spheres' else '|render − truth| after tone mapping; PSNR below'}: "
                          f"{light} light ({a:.0f}° from view), seed 0", fontsize=9)
             fig.tight_layout(rect=(0, 0, 0.9 if kind == "errors" else 1, 1))
             if kind == "errors":
