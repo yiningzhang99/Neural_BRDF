@@ -22,7 +22,7 @@ src/brdf/
     config.py, viz.py
   analytic/          traditional BRDF model
     ggx.py           Lambert + GGX D + Smith G + Schlick F
-    fit.py           GGXModel: log-space least squares, multi-start
+    fit.py           GGXModel (1 lobe) and GGX2Model (2 lobes): log-space least squares, multi-start
   learned/
     neural/          mlp.py (MLPModel), trainer.py (Adam, early stopping, resumable checkpoints)
     kernel/          rbf.py (shared kernel), krr.py (KRRModel), gp.py (GPModel)
@@ -70,6 +70,7 @@ on every machine.
 ```bash
 python experiments/01_inspect_merl.py                          # T1/T2 ground-truth slices
 python experiments/run.py --config configs/analytic/ggx_small.yaml
+python experiments/run.py --config configs/analytic/ggx2_small.yaml   # two-lobe GGX (stronger baseline)
 python experiments/run.py --config configs/learned/mlp_small.yaml
 python experiments/run.py --config configs/learned/krr_small.yaml
 python experiments/run.py --config configs/learned/gp.yaml

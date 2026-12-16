@@ -94,6 +94,7 @@ def _save(fig, out):
 # never carried by colour alone (colour-blind / greyscale print safe).
 METHOD_STYLE = {
     "ggx": {"color": "#257de0", "marker": "s", "ls": "-", "label": "GGX (analytic)"},
+    "ggx2": {"color": "#0b3d91", "marker": "v", "ls": "--", "label": "GGX, 2 lobes"},
     "mlp": {"color": "#f47230", "marker": "o", "ls": "-", "label": "MLP"},
     "krr": {"color": "#00b894", "marker": "^", "ls": "-", "label": "KRR (RBF)"},
     "gp": {"color": "#f2a600", "marker": "D", "ls": ":", "label": "GP"},

@@ -88,6 +88,20 @@ f(wi, wo) = kd/π + ks · D(h) · G(wi, wo) · F(wi·h) / (4 cos θi cos θo)
   - The start with the lowest training loss is kept.
   - `max_nfev` = 2000 for small n and 500 for large n.
 
+**Two-lobe GGX (`ggx2`), a stronger analytic baseline.** This is Lambert plus two GGX lobes, each
+with its own ks ∈ ℝ³₊, α and F0, for 13 parameters (52 B). Ngan et al. (2005) fit two-lobe
+microfacet models to MERL in the same spirit.
+- **Starts.** 3 roughness pairs {(0.05, 0.3), (0.02, 0.15), (0.1, 0.6)} × 2 ks scales, plus 8
+  random starts, plus 2 warm starts. A warm start is the best one-lobe fit plus a weak second
+  lobe (ks/100, α ∈ {0.03, 0.3}). The warm starts make the two-lobe training loss never worse
+  than the one-lobe loss.
+- **Roughness bound.** α = sigmoid(·) ∈ (0, 1). Unbounded, the second lobe drifted to α ≈ 10⁷
+  with ks ≈ 10³⁰: in that limit D·G·F collapses to a non-physical grazing-only term
+  ∝ (1 − cos θd)⁵, which overfit pink-felt at n = 128 (test 0.27 vs 0.11). Every one-lobe fit
+  lies in α ∈ [0.05, 0.84], so the bound does not restrict the one-lobe solutions. The one-lobe
+  model keeps its original unbounded parametrization, and its results are unchanged.
+- Small regime only (section I.1).
+
 ### D.2 MLP
 
 - Architecture: Linear(4, w) → ReLU → Linear(w, w) → ReLU → Linear(w, 3), i.e. 2 hidden layers.
@@ -155,6 +169,7 @@ f(wi, wo) = kd/π + ks · D(h) · G(wi, wo) · F(wi·h) / (4 cos θi cos θo)
 | method | configurations tried per (n, seed) | selection |
 |---|---|---|
 | GGX | 14 starting points | lowest training loss (8 parameters, so overfitting is not a concern) |
+| GGX, 2 lobes | 16 starting points, roughness in (0, 1] | lowest training loss |
 | MLP | 6 (lr × wd) per width; 3 widths reported separately | validation log-RMSE plus early stopping on val |
 | KRR | 48 (small n) / 20 (large n) | validation log-RMSE |
 | GP | the KRR grid, plus one continuous optimization | val, grid evidence, or continuous evidence |
@@ -165,6 +180,7 @@ Measured search cost: wall-clock time for all configurations of one (n, seed), f
 | method | small n (≤ 1024) | large n |
 |---|---|---|
 | GGX | ≈ 1 s (CPU) | 2–10 min (CPU; n = all is the slowest) |
+| GGX, 2 lobes | 2–10 s (CPU, includes the one-lobe warm-start fit) | not run |
 | KRR | ≈ 0.6 s for 48 configurations (RTX 2060) | ≈ 33 s for 20 configurations at 10k (T4) |
 | GP | ≈ 0.6 s (same grid) | – |
 | MLP | 1.5–2.5 min per width for 6 configurations (T4 / RTX 2060) | 10–14 min per width for 2 configurations |
@@ -212,8 +228,8 @@ factor, so it scales worse than KRR at prediction time.
   Colab, and two small-n MLP runs for nickel. `load_runs` keeps the earlier copy. The GGX copies
   agree to all printed digits (CPU, deterministic). The MLP copies differ by 0.003–0.005 log-RMSE
   because GPU kernels differ between the RTX 2060 and the T4, which is well within the seed spread.
-- **Added analyses.** The grazing-angle sensitivity check and the continuous evidence maximization
-  for the GP were not in the original plan. Both are additive and leave the main protocol unchanged
+- **Added analyses.** The grazing-angle sensitivity check, the two-lobe GGX baseline and the
+  continuous evidence maximization for the GP were not in the original plan. Both are additive and leave the main protocol unchanged
   (section I).
 
 ## I. Supplementary analyses
@@ -230,6 +246,22 @@ gold-metallic-paint 0.511 → 0.508). Three checks show that this is model bias,
 - **Where the error is.** Error maps over (θh, θd) concentrate the error at θd > 80° and θh > 60°.
   There the GGX Fresnel and shadowing terms rise towards grazing in a way the measured data does not
   (`results/figures/slices/errmap_*_ggx_n1024.png`).
+
+**Is one lobe the problem?** No. The two-lobe model (D.1) changes the test log-RMSE as follows,
+mean over 3 seeds:
+
+| material | n | 1 lobe | 2 lobes |
+|---|---|---|---|
+| pink-felt | 128 / 1024 | 0.114 / 0.112 | 0.114 / 0.109 |
+| nickel | 128 / 1024 | 0.463 / 0.457 | 0.461 / 0.455 |
+| gold-metallic-paint | 128 / 1024 | 0.511 / 0.509 | 0.507 / 0.500 |
+
+- The gain is at most 2%. In linear units the two-lobe model is worse on nickel (RMSE 436 vs 193),
+  because its objective is the log error.
+- On both metals, both lobes go to F0 = 1 and kd to 0: the fit is limited by the lobe shape, not
+  the lobe count.
+- The large regime was not run for two lobes. One-lobe GGX is flat beyond n = 1024, and 13
+  parameters are already well determined by 3 × 1024 residuals.
 
 ### I.2 Grazing-angle sensitivity
 

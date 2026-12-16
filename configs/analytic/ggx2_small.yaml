@@ -1,0 +1,13 @@
+# Stronger analytic baseline: Lambert + two GGX lobes (13 parameters), small-sample regime.
+# Starts: 3 alpha pairs x 2 ks scales + 8 random + 2 warm starts from the one-lobe fit = 16.
+method: ggx2
+variant: default
+sizes: [128, 256, 512, 1024]
+seeds: [0, 1, 2]
+fixed:
+  n_random_inits: 8
+  alphas: [0.05, 0.2, 0.5]          # used by the one-lobe warm-start fit
+  alpha_sets: [[0.05, 0.3], [0.02, 0.15], [0.1, 0.6]]
+  ks_scales: [0.1, 1.0]
+  max_nfev: 2000
+  alpha_max: 1.0                    # roughness kept in (0, 1]

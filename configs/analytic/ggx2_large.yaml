@@ -1,0 +1,12 @@
+# Two-lobe GGX, large-sample regime. One seed, as for GGX.
+method: ggx2
+variant: default
+sizes: [10000, 100000, all]
+seeds: [0]
+fixed:
+  n_random_inits: 8
+  alphas: [0.05, 0.2, 0.5]
+  alpha_sets: [[0.05, 0.3], [0.02, 0.15], [0.1, 0.6]]
+  ks_scales: [0.1, 1.0]
+  max_nfev: 500
+  alpha_max: 1.0

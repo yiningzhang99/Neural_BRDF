@@ -87,6 +87,23 @@ def test_ggx_recovers_own_parameters():
     assert log_rmse(m.predict(d), d.y) < 1e-3
 
 
+def test_ggx2_fits_two_lobe_data_and_beats_one_lobe():
+    from brdf.analytic.fit import GGX2Model, GGXModel
+    from brdf.analytic.ggx import cosines, ggx_eval
+
+    d = random_data(2000, seed=7)
+    true = np.array([0.05, 0.05, 0.05, 2.0, 1.5, 1.0, 0.05, 0.6, 0.3, 0.3, 0.3, 0.4, 0.05])
+    wi, wo = d.directions
+    keep = (wi[:, 2] > 0.05) & (wo[:, 2] > 0.05)
+    d = BRDFData(idx=d.idx[keep], angles=d.angles[keep],
+                 f=ggx_eval(true, *cosines(wi[keep], wo[keep])), eps=1e-3)
+    one = GGXModel(n_random_inits=2, max_nfev=300); i1 = one.fit(d)
+    two = GGX2Model(n_random_inits=2, max_nfev=300); i2 = two.fit(d)
+    assert i2["train_log_rmse"] <= i1["train_log_rmse"] + 1e-9      # nested via warm starts
+    assert i2["train_log_rmse"] < 0.5 * i1["train_log_rmse"]
+    assert two.storage_bytes() == 13 * 4 and one.storage_bytes() == 8 * 4
+
+
 def test_gp_mean_equals_krr():
     from brdf.learned.kernel.gp import GPModel
     from brdf.learned.kernel.krr import KRRModel

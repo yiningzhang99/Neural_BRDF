@@ -75,7 +75,7 @@ def main():
         cfg["sizes"] = [s if s == "all" else int(s) for s in args.sizes]
     materials = args.materials or cfg.get("materials")
     device = get_device(args.device or cfg.get("fixed", {}).get("device", "auto"))
-    if method == "ggx":
+    if method in ("ggx", "ggx2"):
         device = "cpu"          # scipy least squares; memory is measured with tracemalloc
     Model = get_model_class(method)
     paths = cfg["paths"]

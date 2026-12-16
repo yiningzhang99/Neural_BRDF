@@ -30,3 +30,6 @@
 - 2026-12-15 16:59 Figures/tables: summary_large, GP selection-rule figure, grazing sensitivity figure+table; readable log ticks. Appendix: search cost, compute table, deviations, section I (GGX bias, grazing sensitivity, GP selection). Colab running nickel MLP large (5 jobs).
 - 2026-12-15 18:26 Laptop: MLP grazing sensitivity (w64, n=1024, 3 seeds) and slices/error maps incl. MLP at n=1024. Ranking MLP < KRR < GGX holds under both grazing filters. Cluster results synced (KRR job will skip 10k). README updated; 15 tests pass.
 - 2026-12-15 19:08 MLP large COMPLETE (27/27): nickel 100k w32/w64 + all x3 on Colab (runtime 28a2aaa490d0). nickel w16/w32/w64: 100k .0580/.0479/.0400, all .0569/.0466/.0369. Cluster MLP backup (37242561) cancelled. KRR fix (true in-place Cholesky) synced to cluster; KRR 100k still queued.
+- 2026-12-15 19:27 run.py configs/analytic/ggx2_small.yaml shard 0: 36 runs done
+- 2026-12-15 19:34 run.py configs/analytic/ggx2_small.yaml shard 0: 36 runs done
+- 2026-12-15 19:35 Two-lobe GGX (ggx2, 13 params, roughness bounded to (0,1]) at small n: gain <= 2% over one lobe (n=1024: .109/.455/.500). Unbounded version degenerated (alpha~1e7) and overfit; discarded. docs/progress_summary.md written.
