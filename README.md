@@ -25,14 +25,17 @@ src/brdf/
     fit.py           GGXModel (1 lobe) and GGX2Model (2 lobes): log-space least squares, multi-start
   learned/
     neural/          mlp.py (MLPModel), trainer.py (Adam, early stopping, resumable checkpoints)
-    kernel/          rbf.py (shared kernel), krr.py (KRRModel), gp.py (GPModel)
-configs/             common.yaml (shared settings) + analytic/*.yaml + learned/*.yaml
+    kernel/          rbf.py (shared kernel), krr.py (KRRModel), gp.py (GPModel),
+                     nystrom.py (NystromKRRModel: m centres, fitted on all data)
+    hybrid.py        GGX prior + learned residual (GGXMLPModel, GGXKRRModel)
+configs/             common.yaml (shared settings) + analytic/ + learned/ + hybrid/*.yaml
 experiments/         00_download_merl, 00_check_env, 01_inspect_merl, 02_make_splits,
                      run.py (generic runner), 03_gp_uncertainty, 04_slice_comparison,
-                     05_grazing_sensitivity, make_figures
+                     05_grazing_sensitivity, 06_render_spheres, make_figures
 cluster/             colab_runner.ipynb, slurm_template.sh, env.example.sh
 tests/               unit tests (pytest)
-docs/                appendix_notes.md (technical details for the report appendix)
+docs/                appendix_notes.md (technical details for the report appendix),
+                     progress_summary.md (results and conclusions so far)
 results/             runs_*.csv (one row per run), gp_uncertainty.csv, sensitivity/, log.md,
                      figures/, tables/
 ```
@@ -46,7 +49,7 @@ conda activate brdf
 pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu124
 pip install -r requirements.txt
 pip install -e .
-pytest -q                                  # 15 tests, about 10 s (one is skipped without CUDA)
+pytest -q                                  # 20 tests, about 15 s (two are skipped without CUDA)
 ```
 
 ## Data
@@ -77,8 +80,12 @@ python experiments/run.py --config configs/learned/gp.yaml
 python experiments/run.py --config configs/analytic/ggx_large.yaml
 python experiments/run.py --config configs/learned/mlp_large.yaml
 python experiments/run.py --config configs/learned/krr_large.yaml   # KRR at 10k and 100k (100k needs ~90 GB GPU)
-python experiments/03_gp_uncertainty.py
+python experiments/run.py --config configs/learned/nystrom.yaml       # Nystrom KRR on all data (m = 57 ... 4096)
+python experiments/run.py --config configs/hybrid/ggx_krr_small.yaml  # GGX + KRR residual
+python experiments/run.py --config configs/hybrid/ggx_mlp_small.yaml --device cpu   # GGX + MLP residual
+python experiments/03_gp_uncertainty.py                               # all materials in gp.yaml
 python experiments/04_slice_comparison.py --n 1024
+python experiments/06_render_spheres.py                               # rendered spheres + PSNR
 python experiments/05_grazing_sensitivity.py                         # GGX + KRR, CPU
 python experiments/05_grazing_sensitivity.py --methods mlp --sizes 1024 --variants w64 --device cuda
 python experiments/make_figures.py

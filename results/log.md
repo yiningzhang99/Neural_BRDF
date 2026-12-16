@@ -38,3 +38,7 @@
 - 2026-12-16 00:22 03_gp_uncertainty pink-felt: 36 rows -> D:\schools\yale\Courses\Fall2026\CPSC6650\final_projects\git_repo\results\gp_uncertainty.csv
 - 2026-12-16 00:22 03_gp_uncertainty gold-metallic-paint: 36 rows -> D:\schools\yale\Courses\Fall2026\CPSC6650\final_projects\git_repo\results\gp_uncertainty.csv
 - 2026-12-16 00:35 run.py configs/learned/nystrom.yaml shard 0: 9 runs done
+- 2026-12-16 01:44 run.py configs/hybrid/ggx_mlp_small.yaml shard 0: 33 runs done
+- 2026-12-16 01:44 run.py configs/hybrid/ggx_mlp_small.yaml shard 1: 32 runs done
+- 2026-12-16 01:50 run.py configs/hybrid/ggx_mlp_small.yaml shard 2: 35 runs done
+- 2026-12-16 02:22 run.py configs/learned/nystrom.yaml shard 0: 6 runs done

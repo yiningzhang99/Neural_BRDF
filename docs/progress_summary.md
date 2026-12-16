@@ -1,6 +1,6 @@
 # Progress summary: analytic vs learned approximation of measured BRDFs
 
-*Status as of 2026-12-15. Final report due 2026-12-21.*
+*Status as of 2026-12-16. Final report due 2026-12-21.*
 
 ## 1. Question
 
@@ -45,6 +45,9 @@ angles, below-horizon cells removed). The decoding was checked against the offic
 | MLP | 2 hidden layers, width 16 / 32 / 64, ReLU | 1.6 / 5.3 / 18.7 KB | Adam, cosine schedule, early stopping on validation; lr × weight-decay grid |
 | KRR | RBF kernel, exact solve (Cholesky, float64) | n × 7 floats (28.7 KB at n = 1024) | lengthscale × λ grid on validation |
 | GP | same kernel and data as KRR; amplitude by maximum likelihood | KRR + Cholesky factor | 3 selection rules: validation error, grid marginal likelihood, continuous marginal likelihood |
+| Nyström KRR | KRR restricted to m random centres, fitted on all ≈ 1.04 M points | m × 7 floats (m = 57 / 188 / 668 match MLP w16 / w32 / w64 bytes; also 2048, 4096) | same kernel and grid; lengthscale picked on a 100k subset, λ on all points |
+| GGX + MLP residual | GGX baseline fit, then an MLP on y − y_GGX | 32 B + MLP | GGX as above; MLP grid, widths and budget identical to the plain MLP |
+| GGX + KRR residual | as above with KRR (a GP / KRR whose prior mean is the fitted GGX) | 32 B + KRR | GGX as above; KRR grid |
 
 Hyper-parameters are always selected on the validation set, never on the test set. The MERL table
 itself is 17.5 MB.
@@ -65,10 +68,13 @@ itself is 17.5 MB.
 | Large regime: GGX and MLP (all widths) at 10k / 100k / all | done (27 / 27 MLP runs) |
 | KRR at 10k | done |
 | KRR at 100k (needs ~75 GB GPU memory) | queued on the cluster; an extension, not needed for the RQs |
-| GP uncertainty study (nickel, 3 selection rules) | done |
+| GP uncertainty study (3 selection rules), all three materials | done |
 | GGX bias diagnosis, grazing-angle sensitivity check | done |
 | 2-lobe GGX baseline, small regime | done (large regime not run, see 4.5) |
-| Figures, tables, appendix notes, README, unit tests (17 pass) | done |
+| Nyström KRR on all data, 5 storage levels × 3 materials | done |
+| GGX + residual hybrids (MLP, KRR), small regime | done (144 runs) |
+| Rendered-sphere comparison, two lights | done; MLP n = all shown for gold-metallic-paint only (nickel / pink-felt weights are on Colab) |
+| Figures, tables, appendix notes, README, unit tests (20 pass) | done |
 
 ## 4. Results
 
@@ -117,7 +123,6 @@ The full table is in `results/tables/summary_large.md`. 16 of the 27 large-regim
 to the 200k-step cap without early stopping, so their errors are upper bounds.
 
 ![error vs n, large](../results/figures/err_vs_n_large_log_rmse.png)
-![error vs storage, nickel](../results/figures/err_vs_storage_nickel.png)
 
 ### 4.3 Error in linear units at n = 1024
 
@@ -131,28 +136,31 @@ slightly worse than GGX (0.049) in linear units.
 | nickel | 192.6 | 16.8 | 11.5 |
 | gold-metallic-paint | 1.08 | 0.074 | 0.038 |
 
-### 4.4 GP uncertainty (RQ3), nickel
+### 4.4 GP uncertainty (RQ3), all three materials
 
 Hyper-parameters chosen on the validation set (the same choice as KRR):
 
-| n | test log-RMSE | Spearman(std, \|err\|) | ±2σ coverage, predictive | ±2σ coverage, latent only |
+| material | n | test log-RMSE | Spearman(std, \|err\|) | ±2σ coverage, predictive | ±2σ coverage, latent only |
+|---|---|---|---|---|---|
+| pink-felt | 128 | 0.124 | 0.35 | 0.913 | 0.81 |
+| | 1024 | 0.060 | 0.34 | 0.913 | 0.75 |
+| nickel | 128 | 0.437 | 0.34 | 0.945 | 0.80 |
+| | 1024 | 0.126 | 0.28 | 0.934 | 0.75 |
+| gold-metallic-paint | 128 | 0.236 | 0.27 | 0.953 | 0.81 |
+| | 1024 | 0.091 | 0.32 | 0.932 | 0.73 |
+
+Over all n ∈ {128, …, 1024} the Spearman correlation stays in 0.27–0.40 and the predictive coverage
+in 0.90–0.96 for every material. The nominal coverage is 0.954. "Predictive" includes the fitted
+noise term; "latent" is the function uncertainty alone. The picture is the same for the diffuse
+fabric and the two metals.
+
+The selection rule matters mainly at small n (test log-RMSE, mean over 3 seeds):
+
+| material | n | validation (grid) | marginal likelihood (grid) | marginal likelihood (continuous) |
 |---|---|---|---|---|
-| 128 | 0.437 | 0.34 | 0.945 | 0.80 |
-| 256 | 0.263 | 0.37 | 0.914 | 0.76 |
-| 512 | 0.163 | 0.29 | 0.934 | 0.76 |
-| 1024 | 0.126 | 0.28 | 0.934 | 0.75 |
-
-The nominal coverage is 0.954. "Predictive" includes the fitted noise term; "latent" is the
-function uncertainty alone.
-
-The selection rule matters only at small n:
-
-| n | validation (grid) | marginal likelihood (grid) | marginal likelihood (continuous) |
-|---|---|---|---|
-| 128 | **0.437** | 0.478 | 0.471 |
-| 256 | **0.263** | 0.377 | 0.314 |
-| 512 | **0.163** | 0.182 | 0.184 |
-| 1024 | 0.126 | 0.128 | **0.123** |
+| pink-felt | 128 / 1024 | **0.124** / **0.060** | 0.130 / 0.064 | 0.129 / 0.065 |
+| nickel | 128 / 1024 | **0.437** / 0.126 | 0.478 / 0.128 | 0.471 / **0.123** |
+| gold-metallic-paint | 128 / 1024 | **0.236** / **0.091** | 0.296 / 0.102 | 0.283 / 0.096 |
 
 ![GP std vs error](../results/figures/gp/nickel_n1024_val_std_vs_err.png)
 ![GP selection](../results/figures/gp/gp_selection_vs_n.png)
@@ -213,13 +221,99 @@ The n = 1024 comparison was repeated without cells where min(cos θi, cos θo) �
 Exact KRR needs n² × 8 bytes of memory and O(n³) time: 0.8 GB at 10k, 75 GB at 100k, and about
 8.6 TB for the full table.
 
+### 4.8 Same data, same bytes: Nyström KRR vs MLP (RQ1)
+
+Exact KRR stores every training point, so at large n it is both bigger and limited to small
+training sets. Nyström KRR keeps m centres but fits on all ≈ 1.04 M points, so storage can be
+matched to the MLP byte for byte (1 seed, n = all):
+
+| material | storage | MLP | Nyström |
+|---|---|---|---|
+| pink-felt | 1.6 KB (w16 / m = 57) | **0.031** | 0.100 |
+| | 5.3 KB (w32 / m = 188) | **0.023** | 0.056 |
+| | 18.7 KB (w64 / m = 668) | **0.019** | 0.042 |
+| | 57 KB / 115 KB (m = 2048 / 4096) | – | 0.033 / 0.024 |
+| nickel | 1.6 KB | **0.057** | 0.372 |
+| | 5.3 KB | **0.047** | 0.133 |
+| | 18.7 KB | **0.037** | 0.077 |
+| | 57 KB / 115 KB | – | 0.052 / 0.041 |
+| gold-metallic-paint | 1.6 KB | **0.048** | 0.182 |
+| | 5.3 KB | **0.037** | 0.108 |
+| | 18.7 KB | **0.026** | 0.049 |
+| | 57 KB / 115 KB | – | 0.030 / **0.022** |
+
+- At equal storage the MLP is 1.9–6.5× more accurate, with the same training data. The MLP's storage
+  advantage is a property of the representation, not of KRR seeing fewer points.
+- Nyström needs about 6× the MLP's bytes (115 KB vs 18.7 KB) to come close: it is still behind on
+  pink-felt (0.024 vs 0.019) and nickel (0.041 vs 0.037) and ahead on gold-metallic-paint
+  (0.022 vs 0.026). In linear units the MLP w64 is also better on nickel (4.8 vs 5.8).
+- Nyström at m = 4096 beats exact KRR at n = 10k (280 KB) on every material, at 41% of its storage:
+  using all the data helps the kernel method too.
+- Cost: one Nyström fit with m = 4096, including its hyper-parameter search, takes about
+  8 minutes (RTX 2060, float64); one MLP width at n = all takes 10–14 minutes (2 configurations).
+
+![error vs storage, nickel](../results/figures/err_vs_storage_nickel.png)
+
+### 4.9 Physics prior + learned residual (small regime)
+
+The learner is trained on the GGX residual y − y_GGX, where the GGX part is exactly the GGX
+baseline for that (n, seed). Ratio of test log-RMSE, hybrid / learner alone (mean over 3 seeds;
+< 1 means the prior helps):
+
+| material | learner | n = 128 | 256 | 512 | 1024 |
+|---|---|---|---|---|---|
+| pink-felt | MLP w16 / w64 | **0.86** / **0.88** | **0.88** / **0.91** | **0.95** / 0.99 | 0.97 / 1.03 |
+| | KRR | **0.82** | **0.88** | **0.92** | **0.95** |
+| nickel | MLP w16 / w64 | 1.67 / 1.64 | 1.47 / 1.77 | 1.37 / 1.59 | 1.28 / 1.28 |
+| | KRR | **0.80** | 1.13 | 1.38 | 1.25 |
+| gold-metallic-paint | MLP w16 / w64 | 1.11 / 1.10 | **0.95** / 1.02 | **0.89** / 1.01 | **0.83** / **0.94** |
+| | KRR | **0.94** | 1.06 | 1.03 | 1.05 |
+
+- The prior helps where GGX is roughly right in shape (pink-felt, GGX error 0.11) and data is
+  scarce: −12 to −18% at n = 128, fading to nothing by n = 1024.
+- It hurts on nickel, where the GGX lobe has the wrong shape (GGX error 0.46): the residual
+  contains GGX's own misplaced peak, which is harder to learn than the data itself. MLP error goes
+  up by 28–77% at every n. KRR gains only at n = 128, where it is weakest on its own.
+- On gold-metallic-paint the prior helps from n = 256 on, most for the smallest network (w16 at
+  n = 1024: 0.086 → 0.071, −17%; w64: −6%), and hurts at n = 128 (+10%).
+- Best method per (material, n): a hybrid in 6 of 12 cells (pink-felt n ≤ 512,
+  gold-metallic-paint n ≥ 256), a plain MLP in the other 6 (all of nickel). Where the hybrid wins,
+  the margin over the best plain model is 0.002–0.013.
+
+![prior + residual](../results/figures/err_vs_n_prior_log_rmse.png)
+
+### 4.10 Rendered spheres
+
+A unit sphere under one directional light, front (30° from the view) and grazing (120°, θd = 60°).
+Ground truth uses MERL's nearest-bin lookup; every model is evaluated at each pixel's exact angles
+and shares the ground truth's exposure (Reinhard tone mapping, gamma 2.2). PSNR of the tone-mapped
+image (seed 0; n = 1024 unless noted):
+
+| material | light | GGX | KRR | MLP | GGX + MLP | MLP n = all | Nyström m = 4096, n = all |
+|---|---|---|---|---|---|---|---|
+| pink-felt | front / grazing | 35.4 / 30.2 | 42.1 / 38.1 | 43.6 / 38.5 | 44.0 / 38.0 | – | 49.9 / 44.2 |
+| nickel | front / grazing | 28.4 / 30.2 | 35.3 / 34.1 | 37.0 / 36.3 | 34.7 / 36.5 | – | 44.1 / 41.9 |
+| gold-metallic-paint | front / grazing | 24.3 / 23.0 | 42.0 / 39.8 | 42.5 / 39.3 | 41.3 / 39.6 | 46.5 / 43.2 | 47.5 / 44.0 |
+
+- GGX's errors are visible: a desaturated, greyish colour on gold-metallic-paint (PSNR 23–24 dB
+  against ≥ 39 dB for every learned model), a uniform body on pink-felt where the felt darkens
+  towards the rim, and a ring of error around the nickel highlight.
+- KRR at n = 1024 shows ripple artefacts on nickel; the MLP's errors are smaller and smoother.
+- Image PSNR and the table's log-RMSE rank the methods the same way, except that close pairs
+  (within about 1 dB) can swap.
+
+![spheres, grazing light](../results/figures/render/spheres_grazing.png)
+![render errors, front light](../results/figures/render/errors_front.png)
+
 ## 5. Conclusions so far
 
 1. **Accuracy per byte (RQ1).** The MLP is the clear winner. At 18.7 KB (about 1/1000 of the
    MERL table) it reaches 0.019 / 0.037 / 0.026 on the full data. That is 6× (pink-felt), 12×
    (nickel) and 20× (gold-metallic-paint) lower error than GGX. GGX is the most compact
    (32 B) but bias-limited, most severely on the metal and the metallic paint. KRR's storage
-   grows with n: at 10k it is 15× larger than MLP w64 and no more accurate.
+   grows with n: at 10k it is 15× larger than MLP w64 and no more accurate. Given the same
+   ≈ 1.04 M points and the same bytes (Nyström KRR), the MLP is still 1.9–6.5× more accurate, and
+   Nyström needs about 6× the bytes to come close.
 2. **Sample efficiency (RQ2).**
    - With only 128 measurements the MLP already beats GGX on all three materials.
    - The MLP needs fewer samples than KRR, by a wide margin on nickel (0.20 vs 0.44 at n = 128).
@@ -228,9 +322,9 @@ Exact KRR needs n² × 8 bytes of memory and O(n³) time: 0.8 GB at 10k, 75 GB a
    - MLP error keeps falling up to about 100k samples; beyond that, width matters more than
      data.
 3. **Uncertainty (RQ3).** The GP's uncertainty is only weakly informative about where it is
-   wrong: Spearman 0.28–0.37 between std and |error|. Its ±2σ intervals are close to nominal
-   (0.91–0.95), but mostly because of the fitted noise term; the latent-function intervals cover
-   only 0.75–0.80. A structural reason: with fixed hyper-parameters, the GP posterior variance
+   wrong, on all three materials: Spearman 0.27–0.40 between std and |error|. Its ±2σ intervals
+   are close to nominal (0.90–0.96), but mostly because of the fitted noise term; the
+   latent-function intervals cover only 0.73–0.92. A structural reason: with fixed hyper-parameters, the GP posterior variance
    depends only on where the training inputs are, not on the observed values. It therefore
    measures distance to data rather than local difficulty (e.g. the specular peak).
 4. **Robustness.**
@@ -241,6 +335,12 @@ Exact KRR needs n² × 8 bytes of memory and O(n³) time: 0.8 GB at 10k, 75 GB a
    - The analytic baseline is not a straw man. A two-lobe GGX (13 parameters) lowers GGX
      error by at most 2%, so the gap comes from the microfacet model family, not from using a
      single lobe.
+5. **Physics prior.** Using GGX as a prior (learning its residual) helps only when GGX has
+   roughly the right shape and data is scarce (pink-felt, n ≤ 512, up to −18%) or the network is
+   small (gold-metallic-paint w16, −17% at n = 1024). Where GGX's shape is wrong (nickel) it makes
+   the MLP worse at every n, by 28–77%. A wrong prior is not neutral.
+6. **Images.** The rendered spheres show the same ranking as the tables and make GGX's failure
+   modes visible (colour at grazing light on gold-metallic-paint, the highlight halo on nickel).
 
 ## 6. Limitations
 
@@ -250,6 +350,10 @@ Exact KRR needs n² × 8 bytes of memory and O(n³) time: 0.8 GB at 10k, 75 GB a
   adequate, but it is not measured at large n.
 - Errors are measured per grid cell in log space (plus linear RMSE). Cells are weighted
   uniformly over the Rusinkiewicz grid, not by solid angle.
-- The GP study uses one material (nickel).
 - Most large-regime MLP fits reached the step cap, so the MLP numbers at large n are
   conservative.
+- Nyström centres are a uniform random subset; smarter centre selection (k-means, leverage scores)
+  could narrow its gap to the MLP. Its largest m = 4096 chose λ at the lower edge of the grid.
+- The hybrids were run in the small regime only (n ≤ 1024).
+- Rendering uses one directional light per image and no global illumination; it illustrates the
+  per-cell errors rather than measuring perceptual quality in a full renderer.

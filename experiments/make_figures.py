@@ -83,7 +83,8 @@ def plot_err_vs_n(df, materials, metric, out, title, xticks=None, xticklabels=No
 
 
 def plot_err_vs_storage(df, mat, out):
-    d = df[df.material == mat]
+    # GP has KRR's mean (same points), the hybrids have their own figure: leave them out here
+    d = df[(df.material == mat) & ~df.method.isin(("gp", "ggx_mlp", "ggx_krr"))]
     fig, ax = plt.subplots(figsize=(4.4, 3.2))
     for method in [m for m in METHOD_STYLE if m in d.method.unique()]:
         s = d[d.method == method].groupby(["variant", "n"]).agg(
@@ -91,10 +92,15 @@ def plot_err_vs_storage(df, mat, out):
         st = METHOD_STYLE[method]
         ax.scatter(s.storage, s.err, color=st["color"], marker=st["marker"], s=28,
                    edgecolor="white", linewidth=0.8, label=st["label"], zorder=3)
+        # all-data series: Nystrom over m, MLP over width (both n = all): join them to read the trade-off
+        line = s[s.n == "all"].sort_values("storage") if method in ("nystrom", "mlp") else None
+        if line is not None and len(line) > 1:
+            ax.plot(line.storage, line.err, color=st["color"], lw=1, ls="-", zorder=2,
+                    label=f"{st['label'].split(' (')[0]}, n = all")
     ax.axvline(merl_table_bytes(), color="#9c9c9c", ls="--", lw=1)
     ax.text(merl_table_bytes(), 1.0, " MERL table", rotation=90,
             va="top", ha="right", fontsize=7, color="#555", transform=ax.get_xaxis_transform())
-    ax.set_xscale("log"); ax.set_yscale("log")
+    ax.set_xscale("log"); log_yticks(ax)
     ax.set_xlabel("storage (bytes, float32)"); ax.set_ylabel(METRIC_LABEL["log_rmse"])
     ax.set_title(f"{mat}: accuracy vs storage"); style_axes(ax)
     ax.legend(fontsize=7, frameon=False)
@@ -110,33 +116,46 @@ SEL_STYLE = {
 }
 
 
-def plot_gp_selection(gp: pd.DataFrame, out: Path):
-    """Does the GP selection rule matter? Test error and +-2 sigma coverage vs n, mean +- sd over seeds."""
-    fig, axes = plt.subplots(1, 2, figsize=(7.6, 2.9))
+def plot_gp_selection(gp: pd.DataFrame, out: Path, materials=None):
+    """Does the GP selection rule matter? Test error, +-2 sigma coverage and Spearman(std, |err|) vs n,
+    one row per material, mean +- sd over seeds."""
+    mats = [m for m in (materials or []) if m in gp.material.unique()] or sorted(gp.material.unique())
+    fig, axes = plt.subplots(len(mats), 3, figsize=(10.2, 2.6 * len(mats)), squeeze=False)
     ns = sorted(gp.n.unique())
-    for sel, st in SEL_STYLE.items():
-        s = gp[gp.selection == sel]
-        if s.empty:
-            continue
-        g = s.groupby("n").agg(err=("test_log_rmse", "mean"), err_sd=("test_log_rmse", "std"),
-                               cov=("coverage_2sigma", "mean"), cov_sd=("coverage_2sigma", "std")).reset_index()
-        for ax, y in ((axes[0], "err"), (axes[1], "cov")):
-            ax.errorbar(g.n, g[y], yerr=g[f"{y}_sd"].fillna(0), color=st["color"], marker=st["marker"],
-                        ms=4, ls=st["ls"], lw=1.5, capsize=2, label=st["label"])
-    axes[1].axhline(0.9545, color="#9c9c9c", ls="--", lw=1)
-    axes[1].text(np.sqrt(ns[1] * ns[2]), 0.9545, "nominal 95.4%", va="bottom", ha="center", fontsize=7, color="#555")
-    for ax in axes:
-        ax.set_xscale("log"); ax.set_xticks(ns); ax.set_xticklabels([str(n) for n in ns])
-        ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
-        ax.set_xlabel("training points n"); style_axes(ax)
-    log_yticks(axes[0])
-    axes[0].set_ylabel(METRIC_LABEL["log_rmse"]); axes[0].set_title("accuracy")
-    axes[1].set_ylabel("test points inside ±2σ"); axes[1].set_title("calibration")
-    h, l = axes[0].get_legend_handles_labels()
-    fig.subplots_adjust(wspace=0.32)
-    fig.legend(h, l, loc="upper center", ncol=3, fontsize=7, bbox_to_anchor=(0.5, 1.04), frameon=False)
-    fig.suptitle(f"GP ({', '.join(gp.material.unique())}): choice of hyper-parameter selection rule "
-                 "(mean ± sd over 3 seeds)", y=1.10, fontsize=10)
+    for r, mat in enumerate(mats):
+        for sel, st in SEL_STYLE.items():
+            s = gp[(gp.selection == sel) & (gp.material == mat)]
+            if s.empty:
+                continue
+            g = s.groupby("n").agg(err=("test_log_rmse", "mean"), err_sd=("test_log_rmse", "std"),
+                                   cov=("coverage_2sigma", "mean"), cov_sd=("coverage_2sigma", "std"),
+                                   rho=("spearman_std_abserr", "mean"),
+                                   rho_sd=("spearman_std_abserr", "std")).reset_index()
+            for ax, y in zip(axes[r], ("err", "cov", "rho")):
+                ax.errorbar(g.n, g[y], yerr=g[f"{y}_sd"].fillna(0), color=st["color"], marker=st["marker"],
+                            ms=4, ls=st["ls"], lw=1.5, capsize=2, label=st["label"])
+        axes[r][1].axhline(0.9545, color="#9c9c9c", ls="--", lw=1)
+        lo, hi = axes[r][1].get_ylim()
+        axes[r][1].set_ylim(lo, max(hi, 0.965))
+        axes[r][1].text(np.sqrt(ns[1] * ns[2]), 0.9545, "nominal 95.4%", va="bottom", ha="center",
+                        fontsize=7, color="#555")
+        for ax in axes[r]:
+            ax.set_xscale("log"); ax.set_xticks(ns); ax.set_xticklabels([str(n) for n in ns])
+            ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+            style_axes(ax)
+            if r == len(mats) - 1:
+                ax.set_xlabel("training points n")
+        log_yticks(axes[r][0])
+        axes[r][0].set_ylabel(f"{mat}\n{METRIC_LABEL['log_rmse']}", fontsize=8)
+        axes[r][1].set_ylabel("test points inside ±2σ", fontsize=8)
+        axes[r][2].set_ylabel("Spearman(σ, |error|)", fontsize=8)
+        if r == 0:
+            axes[r][0].set_title("accuracy"); axes[r][1].set_title("calibration")
+            axes[r][2].set_title("does σ rank the errors?")
+    h, l = axes[0][0].get_legend_handles_labels()
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    fig.legend(h, l, loc="upper center", ncol=3, fontsize=7, bbox_to_anchor=(0.5, 0.985), frameon=False)
+    fig.suptitle("GP: choice of hyper-parameter selection rule (mean ± sd over 3 seeds)", y=1.005, fontsize=10)
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, bbox_inches="tight"); plt.close(fig)
 
@@ -236,8 +255,16 @@ def main():
     df["n_num"] = [pool_sizes[m] if n == "all" else float(n) for m, n in zip(df.material, df.n)]
     materials = [m for m in cfg["materials"] if m in df.material.unique()] or sorted(df.material.unique())
 
-    small = df[df.n_num <= 1024]
-    large = df[df.n_num >= 10000]
+    hybrid = ("ggx_mlp", "ggx_krr")
+    small = df[(df.n_num <= 1024) & ~df.method.isin(hybrid)]
+    large = df[(df.n_num >= 10000) & (df.method != "nystrom")]
+    prior = df[(df.n_num <= 1024) & df.method.isin(("ggx", "krr", "mlp") + hybrid)
+               & df.variant.isin(("default", "w16", "w64"))]
+    if prior.method.isin(hybrid).any():
+        for metric in ("log_rmse", "linear_rmse"):
+            plot_err_vs_n(prior, materials, metric, figs / f"err_vs_n_prior_{metric}.png",
+                          "GGX prior + learned residual vs learner alone (MLP widths 16 and 64; mean ± sd, 3 seeds)",
+                          [128, 256, 512, 1024], ["128", "256", "512", "1024"])
     for metric in ("log_rmse", "linear_rmse"):
         if not small.empty:
             plot_err_vs_n(small, materials, metric, figs / f"err_vs_n_small_{metric}.png",
@@ -288,7 +315,7 @@ def main():
     # GP selection rules (03_gp_uncertainty.py)
     gp_csv = res / "gp_uncertainty.csv"
     if gp_csv.exists():
-        plot_gp_selection(pd.read_csv(gp_csv), figs / "gp" / "gp_selection_vs_n.png")
+        plot_gp_selection(pd.read_csv(gp_csv), figs / "gp" / "gp_selection_vs_n.png", materials)
 
     # grazing-angle sensitivity (05_grazing_sensitivity.py)
     sens_files = sorted((res / "sensitivity").glob("grazing_*.csv"))

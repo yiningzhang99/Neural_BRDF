@@ -152,6 +152,33 @@ microfacet models to MERL in the same spirit.
      finite-difference gradients, bounds ℓ ∈ [10⁻³, 20] and λ ∈ [10⁻⁹, 1]), started from choice 2.
 - Storage for variances: the mean-only storage plus the Cholesky factor, n(n+1)/2 floats.
 
+### D.5 Nyström KRR (`src/brdf/learned/kernel/nystrom.py`)
+
+- Model: f(x) = k(x, C)β + Ȳ with m centres C drawn uniformly at random (seed 0) from the training
+  set, β = argmin ‖Y − K_nm β‖² + λ βᵀK_mm β. Same RBF kernel and the same λ scale as KRR; with
+  m = n and C = X it reduces exactly to KRR (unit test).
+- Numerics (float64): K_mm = USUᵀ, eigenvalues below 10⁻¹⁰·max dropped, T = U_r S_r^(−1/2),
+  Φ = K_nm T. H = ΦᵀΦ and c = ΦᵀY are accumulated over row blocks (O(n m r)), then
+  γ = (H + λI)⁻¹c by Cholesky and β = Tγ. Forming G = K_nmᵀK_nm first and whitening afterwards was
+  tried first and rejected: it amplifies G's rounding error by cond(K_mm), which made H indefinite
+  for long lengthscales and would have forced large λ at m = 8192.
+- Selection on validation log-RMSE: lengthscale over the KRR grid {0.02, …, 3.2} with H built on a
+  random 100k subset of the training set; then H is rebuilt on all ≈ 1.04 M points at that
+  lengthscale and λ ∈ {10⁻⁶, …, 10⁻¹} is re-picked there. The λ path shares one H.
+- m ∈ {57, 188, 668} gives exactly the float32 byte count of MLP w16 / w32 / w64 (1,616 /
+  5,284 / 18,724 B); m ∈ {2048, 4096} adds 57 / 115 KB. Storage: m·(4 + 3) + 5 floats.
+- Fitted coefficients are saved (checkpoints/nystrom/...) and reused by the renderer.
+
+### D.6 GGX + residual hybrids (`src/brdf/learned/hybrid.py`)
+
+- ŷ(x) = y_GGX(x) + r̂(x), with r̂ trained on r = y − y_GGX in log space.
+- The GGX part uses the GGX baseline's settings and seed, so its parameters equal the GGX row of the
+  results table for that (n, seed) (unit test). It is fitted on the training set only; the
+  validation targets used for early stopping and selection are y_val − y_GGX(x_val).
+- The learner's grid, widths, step cap and early stopping are copied from the plain MLP / KRR
+  configs. Storage = 32 B + learner.
+- GGX + KRR is a KRR / GP whose prior mean is the fitted GGX instead of a constant.
+
 ## E. Metrics
 
 | metric | definition |
@@ -173,6 +200,8 @@ microfacet models to MERL in the same spirit.
 | MLP | 6 (lr × wd) per width; 3 widths reported separately | validation log-RMSE plus early stopping on val |
 | KRR | 48 (small n) / 20 (large n) | validation log-RMSE |
 | GP | the KRR grid, plus one continuous optimization | val, grid evidence, or continuous evidence |
+| Nyström KRR | 8 lengthscales (100k subset) + 6 λ (all points) per m | validation log-RMSE |
+| GGX + MLP / KRR | the plain learner's grid; GGX fitted once per (n, seed) | validation log-RMSE |
 
 Measured search cost: wall-clock time for all configurations of one (n, seed), from
 `extra.search_time_s`.
@@ -184,6 +213,9 @@ Measured search cost: wall-clock time for all configurations of one (n, seed), f
 | KRR | ≈ 0.6 s for 48 configurations (RTX 2060) | ≈ 33 s for 20 configurations at 10k (T4) |
 | GP | ≈ 0.6 s (same grid) | – |
 | MLP | 1.5–2.5 min per width for 6 configurations (T4 / RTX 2060) | 10–14 min per width for 2 configurations |
+| GGX + MLP | 0.5–3.6 min per width (median 1.5 min), 6 configurations, CPU (4 threads) | – |
+| GGX + KRR | ≈ 1 s (48 configurations + one GGX fit) | – |
+| Nyström KRR | – | 0.4 s (m = 57) to 8.3 min (m = 4096), RTX 2060, float64 |
 
 Over the whole small-sample regime the MLP search took about 3.8 GPU-hours. KRR, GP and GGX together
 took under a minute. KRR tries more configurations, but each costs one Cholesky against thousands of
@@ -194,7 +226,7 @@ compute advantage.
 
 | where | hardware | used for |
 |---|---|---|
-| laptop | RTX 2060 Max-Q 6 GB, Windows, torch 2.5.1+cu124 | GGX at all n (CPU); KRR and GP at small n; MLP at small n for pink-felt and nickel; MLP at large n for gold-metallic-paint |
+| laptop | RTX 2060 Max-Q 6 GB, Windows, torch 2.5.1+cu124 | GGX at all n (CPU); KRR and GP at small n; MLP at small n for pink-felt and nickel; MLP at large n for gold-metallic-paint; Nyström KRR (GPU); GGX + residual hybrids (GGX + MLP on CPU); rendering |
 | Colab (free) | Tesla T4 15 GB, torch 2.14.1+cu130 | MLP at small n for gold-metallic-paint; MLP at large n for pink-felt and nickel; KRR at 10k |
 | Yale Bouchet | H200 / B200 (141–180 GB), torch 2.9.1+cu128 | KRR at 100k (needs about 90 GB of GPU memory) |
 
@@ -228,9 +260,16 @@ factor, so it scales worse than KRR at prediction time.
   Colab, and two small-n MLP runs for nickel. `load_runs` keeps the earlier copy. The GGX copies
   agree to all printed digits (CPU, deterministic). The MLP copies differ by 0.003–0.005 log-RMSE
   because GPU kernels differ between the RTX 2060 and the T4, which is well within the seed spread.
-- **Added analyses.** The grazing-angle sensitivity check, the two-lobe GGX baseline and the
-  continuous evidence maximization for the GP were not in the original plan. Both are additive and leave the main protocol unchanged
-  (section I).
+- **Added analyses.** The grazing-angle sensitivity check, the two-lobe GGX baseline, the continuous
+  evidence maximization for the GP, the GP study on pink-felt and gold-metallic-paint (the plan's
+  minimum was one material), Nyström KRR, the GGX + residual hybrids and the rendered spheres were
+  not in the original plan. All are additive and leave the main protocol unchanged (section I).
+- **GGX + MLP on CPU.** Three processes sharing the laptop GPU repeatedly triggered NVIDIA driver
+  resets (`nvlddmkm` event 153; every process failed with "CUDA error: unknown error"). A single GPU
+  process had run for hours without this. These networks are launch-bound, and the CPU (4 threads)
+  is faster than the GPU for them (2,000 steps: 3.5 s vs 4.7 s), so the hybrid MLP runs used three
+  CPU processes. Accuracy is unaffected; only `train_time_s` refers to a different device.
+  Runs finished before the resets were kept (the runner skips finished runs).
 
 ## I. Supplementary analyses
 
@@ -298,17 +337,82 @@ MLP on pink-felt and nickel they reproduce the main-table error exactly. The gol
 MLP main runs were trained on a T4 and the refit ran on the RTX 2060, so those differ by at most
 0.0007, far below the spread across seeds.
 
-### I.3 GP: choice of hyper-parameter selection rule (nickel)
+### I.3 GP: choice of hyper-parameter selection rule (all three materials)
 
-Test log-RMSE, mean over 3 seeds (`results/figures/gp/gp_selection_vs_n.png`):
+Test log-RMSE, mean over 3 seeds (`results/figures/gp/gp_selection_vs_n.png`, which also shows
+coverage and Spearman ρ per material):
 
-| n | validation (grid) | evidence (grid) | evidence (L-BFGS-B) |
-|---|---|---|---|
-| 128 | 0.437 | 0.478 | 0.471 |
-| 256 | 0.263 | 0.377 | 0.314 |
-| 512 | 0.163 | 0.182 | 0.184 |
-| 1024 | 0.126 | 0.128 | 0.123 |
+| material | n | validation (grid) | evidence (grid) | evidence (L-BFGS-B) |
+|---|---|---|---|---|
+| pink-felt | 128 | 0.124 | 0.130 | 0.129 |
+| | 256 | 0.102 | 0.107 | 0.109 |
+| | 512 | 0.079 | 0.082 | 0.078 |
+| | 1024 | 0.060 | 0.064 | 0.065 |
+| nickel | 128 | 0.437 | 0.478 | 0.471 |
+| | 256 | 0.263 | 0.377 | 0.314 |
+| | 512 | 0.163 | 0.182 | 0.184 |
+| | 1024 | 0.126 | 0.128 | 0.123 |
+| gold-metallic-paint | 128 | 0.236 | 0.296 | 0.283 |
+| | 256 | 0.179 | 0.194 | 0.189 |
+| | 512 | 0.137 | 0.148 | 0.147 |
+| | 1024 | 0.091 | 0.102 | 0.096 |
 
-Validation selection is best up to n = 512. At n = 1024 the three rules are within 0.005. The ±2σ
-predictive coverage is 0.91–0.95 for all rules, slightly below the nominal 0.954, so the GP is mildly
-overconfident.
+Validation selection is best or within 0.001 of best in 11 of 12 cells; the exception is nickel at
+n = 1024, where continuous evidence is 0.003 better. With validation selection the ±2σ predictive
+coverage is 0.90–0.96 and Spearman(std, |error|) is 0.27–0.40 on every material and n, so the
+RQ3 conclusion does not depend on the material.
+
+### I.4 Nyström KRR details
+
+Selected hyper-parameters (n = all, seed 0), identical across the three materials except λ:
+
+| m | lengthscale | λ | retained rank r | fit time (incl. search) |
+|---|---|---|---|---|
+| 57 | 3.2 | 10⁻⁶–10⁻⁵ | 49 | < 1 s |
+| 188 | 0.8 | 10⁻⁶–10⁻⁵ | 186 | 2 s |
+| 668 | 0.4 | 10⁻⁵–10⁻⁴ | 666 | 19 s |
+| 2048 | 0.2 | 10⁻⁶–10⁻³ | 2048 | 2.2 min |
+| 4096 | 0.2 | 10⁻⁶ | 3869 | 8.3 min |
+
+- The lengthscale shrinks as m grows: more centres resolve finer structure.
+- Two choices sit on a grid edge: ℓ = 3.2 at m = 57 (the largest value) and λ = 10⁻⁶ at m = 4096
+  (the smallest). A wider grid could help Nyström slightly at those two settings.
+- The MLP comparison at matched bytes is in the progress summary (section 4.8); the full numbers
+  are in `results/tables/summary_large.md`.
+
+### I.5 GGX + residual hybrids
+
+Test log-RMSE, mean over 3 seeds (sd in `results/tables/summary_all.csv`); plain learner in brackets:
+
+| material | model | n = 128 | 256 | 512 | 1024 |
+|---|---|---|---|---|---|
+| pink-felt | GGX + MLP w16 | 0.095 (0.111) | 0.076 (0.087) | 0.062 (0.066) | 0.051 (0.052) |
+| | GGX + MLP w64 | 0.091 (0.104) | 0.076 (0.083) | 0.059 (0.060) | 0.051 (0.050) |
+| | GGX + KRR | 0.101 (0.124) | 0.090 (0.102) | 0.073 (0.079) | 0.058 (0.060) |
+| nickel | GGX + MLP w16 | 0.325 (0.195) | 0.204 (0.139) | 0.163 (0.119) | 0.123 (0.096) |
+| | GGX + MLP w64 | 0.328 (0.200) | 0.240 (0.136) | 0.169 (0.106) | 0.118 (0.092) |
+| | GGX + KRR | 0.351 (0.437) | 0.297 (0.263) | 0.225 (0.163) | 0.158 (0.126) |
+| gold-metallic-paint | GGX + MLP w16 | 0.199 (0.180) | 0.126 (0.132) | 0.087 (0.097) | 0.071 (0.086) |
+| | GGX + MLP w64 | 0.203 (0.184) | 0.142 (0.139) | 0.090 (0.089) | 0.064 (0.068) |
+| | GGX + KRR | 0.223 (0.236) | 0.189 (0.179) | 0.141 (0.137) | 0.095 (0.091) |
+
+The w32 rows follow the same pattern (`results/tables/summary_all.csv`). Interpretation: the
+residual is easier than the data only when GGX gets the lobe roughly right. On nickel, y − y_GGX
+contains GGX's own misplaced peak and grazing rise, a sharper function than y itself.
+
+### I.6 Rendered spheres (`experiments/06_render_spheres.py`)
+
+- Scene: unit sphere, orthographic camera along +z, 256 × 256 pixels, one directional light of unit
+  irradiance at 30° (front) or 120° (grazing) from the view direction. Radiance = f · cos θi.
+- Ground truth: MERL table, nearest-bin lookup as in `BRDFRead.cpp`. Models: evaluated at each
+  pixel's exact (θh, θd, φd). Pixels whose MERL cell is invalid are rendered but excluded from the
+  metrics.
+- Tone mapping, shared by all models of a (material, light): exposure so that the ground truth's
+  90th-percentile lit pixel maps to 1, Reinhard x / (1 + x), gamma 1/2.2.
+- Metrics: PSNR of the tone-mapped image over lit, measured pixels (`results/tables/render_metrics.csv`).
+- Models (seed 0): for n = 1024 the variant with the lowest validation error is refitted from its
+  stored hyper-parameters. GGX and KRR reproduce the table exactly; GPU-trained MLPs differ by
+  ≤ 0.0003; the CPU-trained hybrids, refitted on the GPU, differ by ≤ 0.004. Large-sample models are
+  loaded, not refitted (MLP from its training checkpoint, Nyström from its saved coefficients) and
+  reproduce the table exactly. MLP n = all is shown only where its checkpoint is on the laptop
+  (gold-metallic-paint).

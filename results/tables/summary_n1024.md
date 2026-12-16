@@ -1,20 +1,34 @@
-           material method      variant         log_rmse       linear_rmse  storage_bytes  train_time_s
-gold-metallic-paint    ggx      default 0.5087 ± 0.00015     1.084 ± 0.036           32.0      0.995834
-gold-metallic-paint   ggx2      default 0.5001 ± 0.00015    0.9454 ± 0.034           52.0     17.698387
-gold-metallic-paint    krr      default  0.0906 ± 0.0026  0.07406 ± 0.0012        28692.0      0.006644
-gold-metallic-paint    mlp          w16 0.08563 ± 0.0044  0.04689 ± 0.0064         1636.0     17.567353
-gold-metallic-paint    mlp          w32  0.07058 ± 0.005  0.03824 ± 0.0018         5284.0     17.393334
-gold-metallic-paint    mlp          w64 0.06778 ± 0.0064  0.03841 ± 0.0022        18724.0     17.449209
-             nickel    ggx      default  0.457 ± 0.00014       192.6 ± 5.9           32.0      0.954930
-             nickel   ggx2      default  0.4548 ± 0.0043   435.6 ± 3.4e+02           52.0      6.065236
-             nickel     gp val_selected  0.1258 ± 0.0015       16.84 ± 2.5        28692.0      0.006712
-             nickel    krr      default  0.1258 ± 0.0015       16.84 ± 2.5        28692.0      0.006593
-             nickel    mlp          w16  0.09606 ± 0.005       11.41 ± 0.4         1636.0     29.710163
-             nickel    mlp          w32 0.09603 ± 0.0081       11.34 ± 1.2         5284.0     28.464428
-             nickel    mlp          w64 0.09202 ± 0.0038       11.47 ± 1.4        18724.0     28.699935
-          pink-felt    ggx      default 0.1119 ± 0.00067 0.04878 ± 0.00054           32.0      0.795908
-          pink-felt   ggx2      default 0.1094 ± 0.00066 0.04894 ± 0.00063           52.0     11.875887
-          pink-felt    krr      default 0.06049 ± 0.0016  0.05184 ± 0.0056        28692.0      0.006771
-          pink-felt    mlp          w16 0.05234 ± 0.0043  0.03036 ± 0.0011         1636.0     22.791379
-          pink-felt    mlp          w32 0.04965 ± 0.0031  0.03195 ± 0.0014         5284.0     22.282068
-          pink-felt    mlp          w64 0.04958 ± 0.0032  0.03212 ± 0.0011        18724.0     23.982706
+           material  method      variant         log_rmse       linear_rmse  storage_bytes  train_time_s
+gold-metallic-paint     ggx      default 0.5087 ± 0.00015     1.084 ± 0.036           32.0      0.995834
+gold-metallic-paint    ggx2      default 0.5001 ± 0.00015    0.9454 ± 0.034           52.0     17.698387
+gold-metallic-paint ggx_krr      default 0.09509 ± 0.0028   0.07454 ± 0.007        28724.0      0.008081
+gold-metallic-paint ggx_mlp          w16 0.07135 ± 0.0043  0.03216 ± 0.0007         1668.0     27.007965
+gold-metallic-paint ggx_mlp          w32  0.06715 ± 0.003 0.03304 ± 0.00072         5316.0     28.234084
+gold-metallic-paint ggx_mlp          w64 0.06362 ± 0.0092   0.0348 ± 0.0059        18756.0     25.864839
+gold-metallic-paint      gp val_selected  0.0906 ± 0.0026  0.07406 ± 0.0012        28692.0      0.006763
+gold-metallic-paint     krr      default  0.0906 ± 0.0026  0.07406 ± 0.0012        28692.0      0.006644
+gold-metallic-paint     mlp          w16 0.08563 ± 0.0044  0.04689 ± 0.0064         1636.0     17.567353
+gold-metallic-paint     mlp          w32  0.07058 ± 0.005  0.03824 ± 0.0018         5284.0     17.393334
+gold-metallic-paint     mlp          w64 0.06778 ± 0.0064  0.03841 ± 0.0022        18724.0     17.449209
+             nickel     ggx      default  0.457 ± 0.00014       192.6 ± 5.9           32.0      0.954930
+             nickel    ggx2      default  0.4548 ± 0.0043   435.6 ± 3.4e+02           52.0      6.065236
+             nickel ggx_krr      default  0.1579 ± 0.0012         28.46 ± 3        28724.0      0.008401
+             nickel ggx_mlp          w16   0.1226 ± 0.015          13.7 ± 1         1668.0     26.390218
+             nickel ggx_mlp          w32  0.1248 ± 0.0058       16.74 ± 1.8         5316.0     27.634894
+             nickel ggx_mlp          w64  0.1182 ± 0.0099      17.44 ± 0.27        18756.0     28.497372
+             nickel      gp val_selected  0.1258 ± 0.0015       16.84 ± 2.5        28692.0      0.006712
+             nickel     krr      default  0.1258 ± 0.0015       16.84 ± 2.5        28692.0      0.006593
+             nickel     mlp          w16  0.09606 ± 0.005       11.41 ± 0.4         1636.0     29.710163
+             nickel     mlp          w32 0.09603 ± 0.0081       11.34 ± 1.2         5284.0     28.464428
+             nickel     mlp          w64 0.09202 ± 0.0038       11.47 ± 1.4        18724.0     28.699935
+          pink-felt     ggx      default 0.1119 ± 0.00067 0.04878 ± 0.00054           32.0      0.795908
+          pink-felt    ggx2      default 0.1094 ± 0.00066 0.04894 ± 0.00063           52.0     11.875887
+          pink-felt ggx_krr      default 0.05763 ± 0.0016  0.04434 ± 0.0035        28724.0      0.008035
+          pink-felt ggx_mlp          w16  0.0507 ± 0.0038  0.03736 ± 0.0036         1668.0     15.334326
+          pink-felt ggx_mlp          w32  0.0514 ± 0.0037  0.03962 ± 0.0043         5316.0     24.527723
+          pink-felt ggx_mlp          w64 0.05113 ± 0.0035  0.04083 ± 0.0035        18756.0     15.313795
+          pink-felt      gp val_selected 0.06049 ± 0.0016  0.05184 ± 0.0056        28692.0      0.006565
+          pink-felt     krr      default 0.06049 ± 0.0016  0.05184 ± 0.0056        28692.0      0.006771
+          pink-felt     mlp          w16 0.05234 ± 0.0043  0.03036 ± 0.0011         1636.0     22.791379
+          pink-felt     mlp          w32 0.04965 ± 0.0031  0.03195 ± 0.0014         5284.0     22.282068
+          pink-felt     mlp          w64 0.04958 ± 0.0032  0.03212 ± 0.0011        18724.0     23.982706
