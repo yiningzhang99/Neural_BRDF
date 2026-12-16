@@ -205,7 +205,7 @@ factor, so it scales worse than KRR at prediction time.
 - **Large-sample comparison.** Only MLP and GGX are compared at large n (plus KRR up to 100k as an
   extension). The full-data KRR cost is estimated, not run.
 - **Large-sample MLP budget.** Two learning rates {10⁻³, 3·10⁻³}, no weight decay, at most 200,000
-  Adam steps with patience 20,000. 14 of the 22 large-sample fits run so far reached the step cap
+  Adam steps with patience 20,000. 16 of the 27 large-sample fits reached the step cap
   without early stopping. The large-n MLP errors are therefore an upper bound on what the
   architecture can reach with longer training.
 - **Duplicate runs.** Some configurations ran on two machines: GGX at large n on the laptop and on
