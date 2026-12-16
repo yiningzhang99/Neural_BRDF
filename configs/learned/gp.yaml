@@ -1,8 +1,9 @@
 # GP (T9): same kernel / training points / grid as KRR; sigma_n^2 / sigma_f^2 = lambda.
-# Minimum scope: 1 material, n <= 1024. Adds posterior-std metrics to the results row.
+# Originally 1 material (the tasks.md minimum); extended to all three. Adds posterior-std metrics
+# to the results row.
 method: gp
 variant: val_selected
-materials: [nickel]
+materials: [nickel, pink-felt, gold-metallic-paint]
 sizes: [128, 256, 512, 1024]
 seeds: [0, 1, 2]
 grid:

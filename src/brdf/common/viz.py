@@ -98,6 +98,10 @@ METHOD_STYLE = {
     "mlp": {"color": "#f47230", "marker": "o", "ls": "-", "label": "MLP"},
     "krr": {"color": "#00b894", "marker": "^", "ls": "-", "label": "KRR (RBF)"},
     "gp": {"color": "#f2a600", "marker": "D", "ls": ":", "label": "GP"},
+    "nystrom": {"color": "#7b4fc9", "marker": "h", "ls": "-", "label": "Nyström KRR"},
+    # hybrids: a darker shade of the learner's hue, own marker
+    "ggx_mlp": {"color": "#b03a12", "marker": "P", "ls": "-", "label": "GGX + MLP residual"},
+    "ggx_krr": {"color": "#00695c", "marker": "X", "ls": "-", "label": "GGX + KRR residual"},
 }
 VARIANT_LS = ["-", "--", "-.", ":"]       # e.g. MLP widths 16 / 32 / 64 share orange, differ in dash
 

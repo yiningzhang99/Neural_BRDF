@@ -3,9 +3,10 @@
     python experiments/run.py --config configs/learned/mlp_small.yaml
     python experiments/run.py --config configs/analytic/ggx.yaml --materials nickel
     python experiments/run.py --config configs/learned/mlp_large.yaml --shard 3 --num-shards 8   # cluster
+    python experiments/run.py --config configs/learned/nystrom.yaml --only n_centers=57,188      # sweep subset
 
 Config keys (see configs/*):
-    method   : ggx | mlp | krr | gp
+    method   : ggx | ggx2 | mlp | krr | gp | nystrom | ggx_mlp | ggx_krr
     sizes    : list of n (ints or "all")
     seeds    : training-subset seeds
     sweep    : {param: [values]}  every combination is REPORTED as its own row (e.g. MLP width)
@@ -66,6 +67,8 @@ def main():
     ap.add_argument("--shard", type=int, default=0)
     ap.add_argument("--num-shards", type=int, default=1)
     ap.add_argument("--device", default=None)
+    ap.add_argument("--only", nargs="*", default=[], metavar="KEY=V1,V2",
+                    help="run only these sweep values, e.g. width=16 or n_centers=57,188")
     ap.add_argument("--dry-run", action="store_true", help="list jobs and exit")
     args = ap.parse_args()
 
@@ -74,6 +77,10 @@ def main():
     if args.sizes:
         cfg["sizes"] = [s if s == "all" else int(s) for s in args.sizes]
     materials = args.materials or cfg.get("materials")
+    for spec in args.only:
+        key, vals = spec.split("=", 1)
+        keep = vals.split(",")
+        cfg["sweep"][key] = [v for v in cfg["sweep"][key] if str(v) in keep]
     device = get_device(args.device or cfg.get("fixed", {}).get("device", "auto"))
     if method in ("ggx", "ggx2"):
         device = "cpu"          # scipy least squares; memory is measured with tracemalloc
@@ -109,7 +116,7 @@ def main():
         grid = product(cfg.get("grid"))
         for g in grid:
             hp = {**cfg.get("fixed", {}), **sw, **g, "seed": seed}
-            if method in ("mlp", "krr", "gp"):
+            if method not in ("ggx", "ggx2"):
                 hp["device"] = device
             if cfg.get("checkpoint"):
                 hp["ckpt_path"] = str(Path(paths["ckpt_dir"]) / method / mat_name / variant

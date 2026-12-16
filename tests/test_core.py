@@ -194,3 +194,54 @@ def test_mlp_checkpoint_resume_cuda(tmp_path):
     MLPModel(max_steps=200, **kw).fit(d, d)                  # leaves a checkpoint at step 200
     info = MLPModel(max_steps=400, **kw).fit(d, d)           # longer run resumes from it
     assert info["steps"] == 400
+
+
+# ---------------------------------------------------------------- Nystrom KRR, GGX + residual
+def test_nystrom_with_all_points_as_centres_equals_krr():
+    """m = n and C = X: argmin ||y - K b||^2 + lam b^T K b is KRR's (K + lam I)^{-1} y."""
+    from brdf.learned.kernel.krr import KRRModel
+    from brdf.learned.kernel.nystrom import NystromKRRModel
+
+    tr, va, te = random_data(300, seed=4), random_data(60, seed=6), random_data(50, seed=5)
+    ny = NystromKRRModel(n_centers=300, lengthscales=[0.25], lams=[1e-2], device="cpu")
+    info = ny.fit(tr, va)
+    krr = KRRModel(lengthscale=0.25, lam=1e-2, device="cpu"); krr.fit(tr)
+    assert info["rank"] == 300                                              # nothing truncated
+    assert np.allclose(ny.predict(te), krr.predict(te), atol=1e-5)
+    assert ny.storage_bytes() == krr.storage_bytes()
+
+
+def test_nystrom_selection_on_subset_then_full_refit(tmp_path):
+    from brdf.learned.kernel.nystrom import NystromKRRModel
+
+    tr, va = random_data(2000, seed=8), random_data(200, seed=9)
+    ny = NystromKRRModel(n_centers=64, lengthscales=[0.1, 0.4], lams=[1e-4, 1e-2], select_n=500,
+                         device="cpu", ckpt_path=str(tmp_path / "ny.pt"))
+    info = ny.fit(tr, va)
+    stages = [row[3] for row in info["val_table"]]
+    assert stages.count("subset") == 4 and stages.count("full") == 2       # 2 ls x 2 lam, then 2 lam
+    assert ny.storage_bytes() == (64 * 7 + 5) * 4
+    back = NystromKRRModel.load(tmp_path / "ny.pt", device="cpu")
+    assert np.allclose(back.predict(va), ny.predict(va))
+
+
+def test_ggx_residual_hybrid_reuses_the_ggx_baseline():
+    """The GGX part of GGX + KRR is the plain GGX fit (same seed / settings); prediction = sum."""
+    from brdf.analytic.fit import GGXModel
+    from brdf.analytic.ggx import cosines, ggx_eval
+    from brdf.learned.hybrid import GGXKRRModel
+
+    d = random_data(600, seed=11)
+    wi, wo = d.directions
+    keep = (wi[:, 2] > 0.05) & (wo[:, 2] > 0.05)
+    true = np.array([0.1, 0.08, 0.06, 1.0, 0.8, 0.6, 0.15, 0.4])
+    f = ggx_eval(true, *cosines(wi[keep], wo[keep])) * (1 + 0.3 * np.sin(4 * d.angles[keep, 1:2]))
+    d = BRDFData(idx=d.idx[keep], angles=d.angles[keep], f=f, eps=1e-3)
+    tr, te = BRDFData(d.idx[:300], d.angles[:300], d.f[:300], 1e-3), BRDFData(d.idx[300:], d.angles[300:], d.f[300:], 1e-3)
+    ggx_hp = dict(n_random_inits=2, max_nfev=300)
+    g = GGXModel(seed=0, **ggx_hp); g.fit(tr)
+    h = GGXKRRModel(ggx=ggx_hp, seed=0, lengthscale=0.3, lam=1e-3, device="cpu"); h.fit(tr)
+    assert np.allclose(h.base.params, g.params)
+    assert np.allclose(h.predict(te), g.predict(te) + h.learner.predict(te))
+    assert h.storage_bytes() == 32 + h.learner.storage_bytes()
+    assert log_rmse(h.predict(te), te.y) < log_rmse(g.predict(te), te.y)   # residual is learnable

@@ -1,0 +1,20 @@
+# Nystrom KRR on ALL training points (~1.04M), m random centres. m is a SWEEP (each reported):
+#   57 / 188 / 668 centres = the byte count of MLP w16 / w32 / w64 (1.6 / 5.3 / 18.7 KB),
+#   2048 and 4096 = more storage (57 / 115 KB; exact KRR at n = 10k stores 280 KB).
+#   (8192 = 229 KB is affordable on a bigger GPU: python experiments/run.py ... --only n_centers=8192
+#    after adding it to the list; float64 cost grows as n m^2.)
+# Same RBF kernel and lengthscale x lambda grid as KRR, picked on validation inside fit():
+# lengthscale with a random 100k subset, then lambda on all points (see kernel/nystrom.py).
+# checkpoint: true saves the fitted centres / coefficients (used by 06_render_spheres.py).
+method: nystrom
+variant: "m{n_centers}"
+sizes: [all]
+seeds: [0]
+checkpoint: true
+sweep:
+  n_centers: [57, 188, 668, 2048, 4096]
+fixed:
+  lengthscales: [0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2]
+  lams: [0.000001, 0.00001, 0.0001, 0.001, 0.01, 0.1]
+  select_n: 100000
+  dtype: float64

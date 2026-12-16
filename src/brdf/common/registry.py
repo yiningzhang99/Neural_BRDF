@@ -10,9 +10,13 @@ _REGISTRY = {
     "mlp": ("brdf.learned.neural.mlp", "MLPModel"),
     "krr": ("brdf.learned.kernel.krr", "KRRModel"),
     "gp": ("brdf.learned.kernel.gp", "GPModel"),
+    "nystrom": ("brdf.learned.kernel.nystrom", "NystromKRRModel"),
+    "ggx_mlp": ("brdf.learned.hybrid", "GGXMLPModel"),
+    "ggx_krr": ("brdf.learned.hybrid", "GGXKRRModel"),
 }
 
-FAMILY = {"ggx": "analytic", "ggx2": "analytic", "mlp": "learned/neural", "krr": "learned/kernel", "gp": "learned/kernel"}
+FAMILY = {"ggx": "analytic", "ggx2": "analytic", "mlp": "learned/neural", "krr": "learned/kernel",
+          "gp": "learned/kernel", "nystrom": "learned/kernel", "ggx_mlp": "hybrid", "ggx_krr": "hybrid"}
 
 
 def get_model_class(method: str):

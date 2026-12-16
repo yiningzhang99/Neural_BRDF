@@ -33,3 +33,8 @@
 - 2026-12-15 19:27 run.py configs/analytic/ggx2_small.yaml shard 0: 36 runs done
 - 2026-12-15 19:34 run.py configs/analytic/ggx2_small.yaml shard 0: 36 runs done
 - 2026-12-15 19:35 Two-lobe GGX (ggx2, 13 params, roughness bounded to (0,1]) at small n: gain <= 2% over one lobe (n=1024: .109/.455/.500). Unbounded version degenerated (alpha~1e7) and overfit; discarded. docs/progress_summary.md written.
+- 2026-12-16 00:20 run.py configs/hybrid/ggx_krr_small.yaml shard 0: 36 runs done
+- 2026-12-16 00:21 run.py configs/learned/gp.yaml shard 0: 24 runs done
+- 2026-12-16 00:22 03_gp_uncertainty pink-felt: 36 rows -> D:\schools\yale\Courses\Fall2026\CPSC6650\final_projects\git_repo\results\gp_uncertainty.csv
+- 2026-12-16 00:22 03_gp_uncertainty gold-metallic-paint: 36 rows -> D:\schools\yale\Courses\Fall2026\CPSC6650\final_projects\git_repo\results\gp_uncertainty.csv
+- 2026-12-16 00:35 run.py configs/learned/nystrom.yaml shard 0: 9 runs done

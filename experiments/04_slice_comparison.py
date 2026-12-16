@@ -52,7 +52,7 @@ def main():
                 continue
             r = r.sort_values("val_log_rmse").iloc[0]
             hp = json.loads(r["extra"])["init_hparams"]
-            if method in ("mlp", "krr", "gp"):
+            if method not in ("ggx", "ggx2"):
                 hp["device"] = device
             seed_everything(args.seed)
             model = get_model_class(method)(**hp)

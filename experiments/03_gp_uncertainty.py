@@ -1,13 +1,14 @@
 """T9: does the GP posterior std flag where the reconstruction is wrong?
 
     python experiments/03_gp_uncertainty.py                       # settings from configs/learned/gp.yaml
-    python experiments/03_gp_uncertainty.py --material nickel --sizes 256 1024
+    python experiments/03_gp_uncertainty.py --materials nickel --sizes 256 1024
 
 For each (n, seed), over the SAME (lengthscale, lambda) grid as KRR, two hyper-parameter choices:
     val       : lowest validation log-RMSE        (identical to KRR's choice)
     evidence  : highest log marginal likelihood   (pure Bayesian choice, no validation data)
 Reports test log-RMSE, Spearman(std, |error|), ±2σ coverage, and checks GP mean == KRR prediction.
-Writes results/gp_uncertainty.csv and figures in results/figures/gp/.
+Writes results/gp_uncertainty.csv (rows of the materials run here replace their old rows; other
+materials are kept) and figures in results/figures/gp/.
 """
 import argparse
 import itertools
@@ -48,19 +49,22 @@ def plane(values, data, pd_idx=90):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/learned/gp.yaml")
-    ap.add_argument("--material")
+    ap.add_argument("--materials", nargs="*")
     ap.add_argument("--sizes", nargs="*", type=int)
     ap.add_argument("--device", default=None)
     args = ap.parse_args()
     cfg = load_experiment(args.config)
     device = get_device(args.device)
-    mat_name = args.material or cfg["materials"][0]
     sizes = args.sizes or cfg["sizes"]
     grid = list(itertools.product(cfg["grid"]["lengthscale"], cfg["grid"]["lam"]))
     res_dir = Path(cfg["paths"]["results_dir"])
     fig_dir = res_dir / "figures" / "gp"
     fig_dir.mkdir(parents=True, exist_ok=True)
+    for mat_name in args.materials or cfg["materials"]:
+        run_material(mat_name, cfg, sizes, grid, device, res_dir, fig_dir)
 
+
+def run_material(mat_name, cfg, sizes, grid, device, res_dir, fig_dir):
     mat = Material(mat_name, cfg)
     val, test = mat.val(), mat.test()
     rows = []
@@ -129,7 +133,12 @@ def main():
 
     df = pd.DataFrame(rows)
     out = res_dir / "gp_uncertainty.csv"
-    df.to_csv(out, index=False)
+    if out.exists():
+        old = pd.read_csv(out)
+        df_all = pd.concat([old[old.material != mat_name], df], ignore_index=True)
+    else:
+        df_all = df
+    df_all.to_csv(out, index=False)
     print(df.groupby(["n", "selection"])[["test_log_rmse", "spearman_std_abserr", "coverage_2sigma"]]
           .agg(["mean", "std"]).round(4))
     append_log(res_dir, f"03_gp_uncertainty {mat_name}: {len(rows)} rows -> {out}")

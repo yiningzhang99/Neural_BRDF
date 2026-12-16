@@ -1,0 +1,20 @@
+# GGX prior + MLP residual, small-sample regime. Everything about the MLP (widths, lr x wd grid,
+# step cap, early stopping) is copied from configs/learned/mlp_small.yaml; the GGX part uses the
+# settings of configs/analytic/ggx_small.yaml, so it equals the GGX baseline for each (n, seed).
+method: ggx_mlp
+variant: "w{width}"
+sizes: [128, 256, 512, 1024]
+seeds: [0, 1, 2]
+sweep:
+  width: [16, 32, 64]
+grid:
+  lr: [0.001, 0.003, 0.01]
+  weight_decay: [0.0, 0.0001]
+fixed:
+  ggx: {n_random_inits: 8, alphas: [0.05, 0.2, 0.5], ks_scales: [0.1, 1.0], max_nfev: 2000}
+  depth: 2
+  batch_size: 8192
+  max_epochs: 1000000
+  max_steps: 10000
+  eval_every_steps: 50
+  patience_steps: 2000
