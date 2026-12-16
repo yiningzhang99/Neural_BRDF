@@ -249,8 +249,7 @@ Exact KRR needs n² × 8 bytes of memory and O(n³) time: 0.8 GB at 10k, 75 GB a
 - The large regime uses one seed. The small-regime seed spread (≤ 0.023) suggests this is
   adequate, but it is not measured at large n.
 - Errors are measured per grid cell in log space (plus linear RMSE). Cells are weighted
-  uniformly over the Rusinkiewicz grid, not by solid angle or by how often they matter in
-  rendering.
+  uniformly over the Rusinkiewicz grid, not by solid angle.
 - The GP study uses one material (nickel).
 - Most large-regime MLP fits reached the step cap, so the MLP numbers at large n are
   conservative.
