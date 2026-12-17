@@ -12,6 +12,10 @@ paths:
 candidate_materials: [pink-felt, white-diffuse-bball, nickel, alum-bronze, gold-metallic-paint, pearl-paint]
 # Final materials (diffuse / specular / complex) — set after looking at T2 figures.
 materials: [pink-felt, nickel, gold-metallic-paint]
+# Cross-material check (n = 10k, GGX / KRR / MLP w64, 1 seed). Rule fixed before any results:
+# the 3 other candidates + 6 drawn at random (experiments/07_pick_materials.py, seed 2026).
+extra_materials: [white-diffuse-bball, alum-bronze, pearl-paint, aventurnine, chrome, green-fabric,
+                  natural-209, red-fabric2, specular-white-phenolic]
 
 # Log-space target: y = log(eps + f).  Reported in the appendix.
 eps: 0.001

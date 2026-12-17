@@ -2,6 +2,7 @@
 
     python experiments/02_make_splits.py            # materials in configs/common.yaml
     python experiments/02_make_splits.py --all      # all candidate materials
+    python experiments/02_make_splits.py --materials chrome red-fabric2
     python experiments/02_make_splits.py --force    # overwrite (DON'T after experiments started)
 """
 import argparse
@@ -25,11 +26,12 @@ def fingerprint(sp: dict) -> str:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--all", action="store_true")
+    ap.add_argument("--materials", nargs="*", default=None)
     ap.add_argument("--force", action="store_true")
     args = ap.parse_args()
     cfg = load_common()
     s = cfg["split"]
-    mats = cfg["candidate_materials"] if args.all else cfg["materials"]
+    mats = args.materials or (cfg["candidate_materials"] if args.all else cfg["materials"])
     angles = merl_io.grid_angles()
 
     for m in mats:

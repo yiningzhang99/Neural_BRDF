@@ -7,6 +7,7 @@ Outputs (results/figures/ and results/tables/):
     err_vs_n_large_<metric>.png    MLP & GGX (and KRR if run) at 10k / 100k / all
     err_vs_storage_<material>.png  test log-RMSE vs storage bytes (log-log), MERL table as reference
     err_vs_storage_all.png         the three storage panels in one row (main-text figure)
+    cross_material_n10k.png / tables/cross_material_n10k.*   GGX / KRR / MLP w64 at 10k on 12 materials
     summary_small.csv / .md        mean ± sd per method x material x n
     summary_main.csv / .md         method x material: log_rmse, linear_rmse, storage, train time
     summary_large.csv / .md        log-RMSE at 10k / 100k / all side by side, storage, train time
@@ -254,6 +255,49 @@ def log_yticks(ax):
     ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
 
 
+CROSS_METHODS = [("ggx", "default"), ("krr", "default"), ("mlp", "w64")]
+
+
+def cross_material(df, materials, extra, figs, tabs, n=10000):
+    """GGX / KRR / MLP w64 at n = 10k (1 seed) on the main and the extra materials."""
+    d = df[(df.n_num == n) & (df.seed == 0)]
+    rows = []
+    for group, mats in (("main", materials), ("extra", extra)):
+        for m in mats:
+            r = {"material": m, "set": group}
+            for method, variant in CROSS_METHODS:
+                v = d[(d.material == m) & (d.method == method) & (d.variant == variant)].log_rmse
+                r[method] = float(v.iloc[0]) if len(v) else np.nan
+            rows.append(r)
+    t = pd.DataFrame(rows)
+    t["ggx / mlp"] = t.ggx / t.mlp
+    t["krr / mlp"] = t.krr / t.mlp
+    t = t.sort_values(["set", "ggx"], ascending=[False, True])
+    write_table(t.rename(columns={"ggx": "GGX", "krr": "KRR", "mlp": "MLP w64"}), tabs / "cross_material_n10k",
+                floatfmt=".3f")
+    done = t.dropna(subset=["ggx", "krr", "mlp"])
+    if done.empty:
+        return
+    # dot plot: one row per material (sorted by GGX error), log x, one marker per method
+    done = done.sort_values("ggx")
+    fig, ax = plt.subplots(figsize=(5.6, 0.32 * len(done) + 1.0))
+    yy = np.arange(len(done))
+    for method, variant in CROSS_METHODS:
+        st = METHOD_STYLE[method]
+        ax.scatter(done[method], yy, color=st["color"], marker=st["marker"], s=34, zorder=3,
+                   edgecolor="white", linewidth=0.8,
+                   label=st["label"] + (" w64" if method == "mlp" else ""))
+    for y, (lo, hi) in zip(yy, zip(done[["ggx", "krr", "mlp"]].min(1), done[["ggx", "krr", "mlp"]].max(1))):
+        ax.plot([lo, hi], [y, y], color="#c8c8c8", lw=1, zorder=1)
+    ax.set_yticks(yy)
+    ax.set_yticklabels([m + (" *" if s == "main" else "") for m, s in zip(done.material, done.set)], fontsize=8)
+    ax.set_xscale("log"); ax.set_xlabel("test RMSE, log(ε+f)")
+    ax.set_title(f"Cross-material check, n = 10k, 1 seed (* = main materials)", fontsize=9)
+    style_axes(ax)
+    ax.legend(fontsize=7, frameon=False, loc="lower right")
+    fig.savefig(figs / "cross_material_n10k.png", bbox_inches="tight"); plt.close(fig)
+
+
 def fmt_pm(m, s):
     return f"{m:.4g} ± {s:.2g}" if np.isfinite(s) else f"{m:.4g}"
 
@@ -278,6 +322,11 @@ def main():
         pool_sizes[m] = len(load_split(p)["pool"]) if p.exists() else 1_036_216
     df["n_num"] = [pool_sizes[m] if n == "all" else float(n) for m, n in zip(df.material, df.n)]
     materials = [m for m in cfg["materials"] if m in df.material.unique()] or sorted(df.material.unique())
+    # cross-material check: its own table / figure; every other output uses the main materials only
+    extra = [m for m in cfg.get("extra_materials", []) if m in df.material.unique()]
+    if extra:
+        cross_material(df, materials, extra, figs, tabs)
+    df = df[df.material.isin(materials)]
 
     hybrid = ("ggx_mlp", "ggx_krr")
     small = df[(df.n_num <= 1024) & ~df.method.isin(hybrid)]
