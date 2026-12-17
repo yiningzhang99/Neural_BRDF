@@ -159,16 +159,46 @@ def main():
     tab = res / "tables"
     tab.mkdir(parents=True, exist_ok=True)
     df.to_csv(tab / "inference_benchmark.csv", index=False)
+    write_md(df, tab)
+
+
+def md_table(d: pd.DataFrame) -> str:
+    lines = ["| " + " | ".join(map(str, d.columns)) + " |", "|" + "---|" * len(d.columns)]
+    lines += ["| " + " | ".join(map(str, r)) + " |" for r in d.itertuples(index=False)]
+    return "\n".join(lines)
+
+
+def flops_per_query(method: str, variant: str) -> int:
+    """Approximate floating-point operations per query (multiply-add = 2; exp, sqrt, pow = 1)."""
+    if method == "MERL table":
+        return 12                                    # index arithmetic, then 3 gathers
+    if method == "GGX":
+        return 60                                    # half vector, cosines, D, G, F, Lambert
+    if method == "MLP":
+        w = int(variant[1:])
+        return 2 * (4 * w + w * w + 3 * w) + 2 * w   # 3 affine layers + 2 ReLU layers
+    n = int(variant.split("= ")[1].replace("k", "000"))
+    return n * (2 * 4 + 2 + 1 + 2 * 3)               # distance via matmul, scale, exp, 3 outputs
+
+
+def write_md(df: pd.DataFrame, tab: Path):
     piv = df.pivot_table(index=["method", "variant", "storage_bytes"], columns=["device", "batch"],
                          values="queries_per_s", sort=False)
     piv = (piv / 1e6).round(2)
     piv.columns = [f"{d} B={b:,}" for d, b in piv.columns]
+    piv.insert(0, "≈ FLOPs / query", [flops_per_query(m, v) for m, v, _ in piv.index])
     hw = "; ".join(sorted(set(f"{d}: {h}" for d, h in zip(df.device, df.hardware))))
-    md = (f"Inference throughput, million queries per second (float32, median of repeated calls). {hw}.\n\n"
-          + piv.reset_index().to_markdown(index=False) + "\n")
+    md = (f"Inference throughput, million queries per second (float32, median of repeated calls; "
+          f"unfused PyTorch eager code for every model). {hw}.\n\n"
+          + md_table(piv.reset_index()) + "\n")
     (tab / "inference_benchmark.md").write_bytes(md.encode("utf-8"))
     print(md)
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    if "--from-csv" in sys.argv:          # rebuild the markdown table without re-timing
+        t = Path(load_common()["paths"]["results_dir"]) / "tables"
+        write_md(pd.read_csv(t / "inference_benchmark.csv"), t)
+    else:
+        main()

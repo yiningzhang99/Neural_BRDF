@@ -42,3 +42,5 @@
 - 2026-12-16 01:44 run.py configs/hybrid/ggx_mlp_small.yaml shard 1: 32 runs done
 - 2026-12-16 01:50 run.py configs/hybrid/ggx_mlp_small.yaml shard 2: 35 runs done
 - 2026-12-16 02:22 run.py configs/learned/nystrom.yaml shard 0: 6 runs done
+- 2026-12-16 20:09 run.py configs/analytic/ggx_large.yaml shard 0: 9 runs done
+- 2026-12-16 20:14 run.py configs/learned/krr_large.yaml shard 0: 9 runs done

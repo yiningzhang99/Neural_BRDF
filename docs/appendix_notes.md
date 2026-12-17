@@ -255,7 +255,8 @@ factor, so it scales worse than KRR at prediction time.
 - **Large-sample MLP budget.** Two learning rates {10⁻³, 3·10⁻³}, no weight decay, at most 200,000
   Adam steps with patience 20,000. 16 of the 27 large-sample fits reached the step cap
   without early stopping. The large-n MLP errors are therefore an upper bound on what the
-  architecture can reach with longer training.
+  architecture can reach with longer training; section I.8 shows the bound is tight (the last 10%
+  of steps gained ≤ 0.4% in validation RMSE).
 - **Duplicate runs.** Some configurations ran on two machines: GGX at large n on the laptop and on
   Colab, and two small-n MLP runs for nickel. `load_runs` keeps the earlier copy. The GGX copies
   agree to all printed digits (CPU, deterministic). The MLP copies differ by 0.003–0.005 log-RMSE
@@ -416,3 +417,32 @@ contains GGX's own misplaced peak and grazing rise, a sharper function than y it
   loaded, not refitted (MLP from its training checkpoint, Nyström from its saved coefficients) and
   reproduce the table exactly. MLP n = all uses width 64 (18.7 KB) on all three materials; its
   checkpoints were trained on Colab and copied to the laptop.
+
+### I.7 Inference cost (`experiments/08_inference_benchmark.py`)
+
+- Machine: the laptop only (RTX 2060 Max-Q; AMD CPU, 8 threads), so every model is timed on the
+  same hardware. float32; median of repeated calls after 3 warm-up calls; GPU timings synchronize
+  before stopping the clock. Batches of 1k, 10k and 100k queries.
+- Inputs are already on the device, in each model's own representation: (θh, θd, φd) for the MERL
+  table, (ωi, ωo) for GGX, the 4 encoded features for the learned models. Coordinate conversions
+  are not timed.
+- Evaluation cost does not depend on the fitted values, so parameters of the right shape are random
+  (the RBF lengthscale is 0.2). The torch GGX evaluator is checked against the numpy code used for
+  fitting (relative tolerance 1e-9).
+- Kernel models are evaluated in chunks of 4096 queries (distance by one matrix product, then exp,
+  then the coefficients), as a renderer would.
+- Every model is plain PyTorch eager code. This penalizes GGX and the table lookup most (many small
+  element-wise kernels for few FLOPs), so their measured throughput is a lower bound.
+- Full table: `results/tables/inference_benchmark.md`; summary in the progress summary, 4.11.
+
+### I.8 Convergence of the large-regime MLP fits (`experiments/09_convergence_check.py`)
+
+- Source: the validation history saved in each training checkpoint (every 500 steps).
+- 54 fits (3 materials × 3 widths × 3 sizes × 2 learning rates): 25 ended by early stopping
+  (20k steps without improvement), 29 at or near the 200k-step cap.
+- Best validation MSE within the first 50 / 75 / 90% of the steps, relative to the final best:
+  median 1.074 / 1.016 / 1.002; worst 1.334 / 1.055 / 1.008.
+- The cosine schedule takes the learning rate to about 0 at the cap, so a flat end is partly by
+  construction. Continuing from the checkpoints would not test convergence (the learning rate is
+  already ~0); a fresh run with a longer schedule would, and was not run.
+- Per-fit table: `results/tables/mlp_convergence.csv`.

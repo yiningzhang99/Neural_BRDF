@@ -66,9 +66,9 @@ tests interpolation within one material's angular domain, not generalization to 
 - GP study on all three materials and with three hyper-parameter selection rules.
 - Grazing-angle robustness check.
 - Rendered spheres under two lights (listed as "if time permits" in the proposal).
-
-**Not done from the proposal's "if time permits":** more than 3 materials; inference-time
-measurement.
+- Inference-cost benchmark (also "if time permits" in the proposal).
+- Convergence check of the large-regime MLP fits.
+- Cross-material check: 9 more MERL materials at n = 10k (in progress, section 6.9).
 
 ---
 
@@ -264,7 +264,28 @@ indicative, not a controlled benchmark):
 - KRR is the cheapest to fit at small n but its memory grows as n² (2.7 GB peak at 10k, 80 GB
   needed at 100k).
 - MLP memory is flat in n (mini-batches); its cost is many optimizer steps, not memory.
-- 16 of 27 large-regime MLP fits hit the 200k-step cap, so large-n MLP errors are upper bounds.
+- Convergence: many large-regime MLP fits ran to the 200k-step cap, but their validation curves
+  show the last 10% of steps lowered validation MSE by at most 0.8% (RMSE 0.4%); median gain after
+  75% of training 1.6% in MSE. The step cap does not hide a large improvement (54 fits).
+
+**Inference cost** (one laptop: RTX 2060 Max-Q GPU / 8-thread CPU; float32; plain PyTorch;
+million queries per second):
+
+| model | storage | ≈ FLOPs / query | GPU, batch 100k | CPU, batch 10k |
+|---|---|---|---|---|
+| MERL table (nearest bin) | 17.5 MB | ~12 + gather | 148 | 21 |
+| GGX | 32 B | ~60 | 106 | 8.2 |
+| MLP w16 / w32 / w64 | 1.6 / 5.3 / 18.7 KB | 0.8k / 2.6k / 9.2k | 201 / 115 / 59 | 21 / 15 / 7.9 |
+| Nyström m = 668 / 4096 | 18.7 / 115 KB | 11k / 70k | 6.0 / 1.2 | 0.31 / 0.05 |
+| KRR n = 1024 / 10k | 28.7 / 280 KB | 17k / 170k | 4.3 / 0.46 | 0.21 / 0.02 |
+
+- For learned models, evaluation cost grows with storage.
+- At the same 18.7 KB, MLP w64 is ~10× faster than Nyström on the GPU and ~25× on the CPU (similar
+  FLOPs; the MLP is dense matrix products, the kernel needs one exp per stored point). Exact KRR at
+  10k is ~130× slower than MLP w64 on the GPU.
+- Caveat to state: GGX (~60 FLOPs) is slowed by unfused element-wise PyTorch code; in a shader it
+  would be far faster than any learned model. Do not claim the MLP is faster than GGX.
+- Below ~10k queries per call the GPU is launch-bound and the CPU can be faster.
 
 ### 6.3 RQ3: GP uncertainty
 
@@ -354,11 +375,42 @@ Ratio hybrid / learner alone (< 1 = the prior helps), mean over 3 seeds:
 - Three materials, not the full MERL set.
 - Large regime uses one seed (small-regime seed sd ≤ 0.023).
 - Errors are uniform over grid cells in log space, not weighted by solid angle or perception.
-- Most large-n MLP fits hit the step cap (errors are upper bounds).
+- Many large-n MLP fits hit the step cap; the last 10% of steps gained ≤ 0.4% RMSE, so the
+  numbers are at most slightly conservative.
 - Nyström uses uniform random centres; its largest m picked λ at the grid edge.
 - Hybrids only tested at n ≤ 1024.
-- Timings come from different machines (RTX 2060, T4); inference time was not measured.
+- Training times come from different machines (RTX 2060, T4). Inference was timed on one laptop
+  with plain PyTorch code (lower bound for GGX and the table lookup).
 - Rendering: one directional light, no global illumination.
+
+### 6.9 Cross-material check (in progress: MLP running on Colab)
+
+**Selection rule, fixed before any result:** the 3 remaining candidates from the start of the
+project (white-diffuse-bball, alum-bronze, pearl-paint) + 6 drawn uniformly at random from the
+other 94 MERL materials (`experiments/07_pick_materials.py`, numpy seed 2026): aventurnine, chrome,
+green-fabric, natural-209, red-fabric2, specular-white-phenolic. Same mask, splits (fingerprint
+`cfce7eb9df04`), encoding, target and grids as the main study; n = 10k, 1 seed; GGX, KRR and
+MLP w64 only.
+
+Test log-RMSE so far (sorted by GGX error):
+
+| material | GGX | KRR (10k) | MLP w64 (10k) |
+|---|---|---|---|
+| red-fabric2 | 0.132 | 0.028 | [pending] |
+| green-fabric | 0.142 | 0.037 | [pending] |
+| pearl-paint | 0.146 | 0.035 | [pending] |
+| white-diffuse-bball | 0.189 | 0.048 | [pending] |
+| natural-209 | 0.259 | 0.048 | [pending] |
+| aventurnine | 0.650 | 0.078 | [pending] |
+| alum-bronze | 0.704 | 0.099 | [pending] |
+| chrome | 0.739 | 0.187 | [pending] |
+| specular-white-phenolic | 0.791 | 0.135 | [pending] |
+| *main: pink-felt / nickel / gold* | *0.111 / 0.456 / 0.508* | *0.038 / 0.057 / 0.033* | *0.026 / 0.048 / 0.033* |
+
+- Already visible: the GGX bias is not specific to the three main materials. GGX error ranges
+  0.13–0.79; it is worst on the shiny materials (chrome, phenolic, alum-bronze, aventurine) and
+  KRR beats GGX by 3.8–8.4× on each of the nine.
+- Figure (after the MLP runs): `results/figures/cross_material_n10k.png`.
 
 ---
 
@@ -434,6 +486,9 @@ All paths are relative to `results/figures/`, except the first table's full path
 | `results/tables/grazing_n1024.md` | grazing-angle robustness |
 | `results/tables/render_metrics.csv` | rendering PSNR and image log-RMSE |
 | `results/gp_uncertainty.csv` | GP Spearman and coverage per material, n, seed, rule |
+| `results/tables/inference_benchmark.md` / `.csv` | inference throughput, CPU and GPU, batches 1k / 10k / 100k |
+| `results/tables/mlp_convergence.csv` | per-fit validation-curve check of the large-regime MLPs |
+| `results/tables/cross_material_n10k.*` | GGX / KRR / MLP w64 at n = 10k on 12 materials |
 
 ---
 

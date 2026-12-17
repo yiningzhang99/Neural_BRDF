@@ -1,6 +1,6 @@
 # Progress summary: analytic vs learned approximation of measured BRDFs
 
-*Status as of 2026-12-16. Final report due 2026-12-21.*
+*Status as of 2026-12-16 (evening). Final report due 2026-12-21.*
 
 ## 1. Question
 
@@ -74,6 +74,9 @@ itself is 17.5 MB.
 | Nyström KRR on all data, 5 storage levels × 3 materials | done |
 | GGX + residual hybrids (MLP, KRR), small regime | done (144 runs) |
 | Rendered-sphere comparison, two lights | done, all three materials |
+| Inference-cost benchmark (CPU and GPU, one machine) | done |
+| Convergence check of the large-regime MLP fits | done |
+| Cross-material check, 9 extra materials at n = 10k | GGX and KRR done; MLP w64 running on Colab |
 | Figures, tables, appendix notes, README, unit tests (20 pass) | done |
 
 ## 4. Results
@@ -307,6 +310,50 @@ image (seed 0; n = 1024 unless noted):
 ![spheres, grazing light](../results/figures/render/spheres_grazing.png)
 ![render errors, front light](../results/figures/render/errors_front.png)
 
+### 4.11 Inference cost
+
+Throughput on one laptop (RTX 2060 Max-Q; CPU 8 threads), float32, every model written as plain
+PyTorch, inputs already on the device, million queries per second
+(`results/tables/inference_benchmark.md`):
+
+| model | storage | ≈ FLOPs / query | GPU, batch 100k | CPU, batch 10k |
+|---|---|---|---|---|
+| MERL table (nearest bin) | 17.5 MB | ~12 + gather | 148 | 21 |
+| GGX | 32 B | ~60 | 106 | 8.2 |
+| MLP w16 / w32 / w64 | 1.6 / 5.3 / 18.7 KB | 0.8k / 2.6k / 9.2k | 201 / 115 / 59 | 21 / 15 / 7.9 |
+| Nyström m = 668 / 4096 | 18.7 / 115 KB | 11k / 70k | 6.0 / 1.2 | 0.31 / 0.05 |
+| KRR n = 1024 / 10k | 28.7 / 280 KB | 17k / 170k | 4.3 / 0.46 | 0.21 / 0.02 |
+
+- For the MLP and the kernel models, evaluation cost grows with storage: every stored float is
+  touched once per query.
+- At the same 18.7 KB, the MLP is about 10× faster than Nyström on the GPU (59 vs 6.0) and 25×
+  on the CPU (7.9 vs 0.31), although the FLOP counts are similar: the MLP is three dense matrix
+  products, while the kernel needs an exponential per stored point. Exact KRR at 10k is about
+  130× slower than MLP w64 on the GPU.
+- GGX's measured speed is limited by the many small element-wise operations of unfused PyTorch
+  code; at about 60 FLOPs per query, a fused implementation (as in a shader) would be far faster
+  than any learned model. We do not claim the MLP evaluates faster than GGX.
+- Throughput depends on batch size: below about 10k queries the GPU is launch-bound and the CPU
+  can be faster.
+
+### 4.12 Did the large-regime MLP fits converge?
+
+Each large-regime checkpoint stores its validation curve (54 fits: 3 materials × 3 widths ×
+{10k, 100k, all} × 2 learning rates; `experiments/09_convergence_check.py`). 25 fits ended by early
+stopping, 29 at or near the 200k-step cap. Best validation MSE reached within the first part of
+training, relative to the final best:
+
+| after | median | worst |
+|---|---|---|
+| 50% of steps | 1.074 | 1.334 |
+| 75% of steps | 1.016 | 1.055 |
+| 90% of steps | 1.002 | 1.008 |
+
+The last 10% of steps lowered validation MSE by at most 0.8% (RMSE 0.4%), so the step cap does not
+hide a large improvement. The learning rate decays to about 0 by the cap (cosine schedule), so a
+flat end is partly built in; a longer schedule could still gain a little, but the 25% → 100% gains
+above (at most 5.5% in MSE, 2.7% in RMSE) bound the likely size.
+
 ## 5. Conclusions so far
 
 1. **Accuracy per byte (RQ1).** The MLP is the clear winner. At 18.7 KB (about 1/1000 of the
@@ -352,10 +399,13 @@ image (seed 0; n = 1024 unless noted):
   adequate, but it is not measured at large n.
 - Errors are measured per grid cell in log space (plus linear RMSE). Cells are weighted
   uniformly over the Rusinkiewicz grid, not by solid angle.
-- Most large-regime MLP fits reached the step cap, so the MLP numbers at large n are
+- Many large-regime MLP fits reached the step cap. The validation curves show the last 10% of
+  steps gained ≤ 0.4% in RMSE (section 4.12), so the large-n MLP numbers are at most slightly
   conservative.
 - Nyström centres are a uniform random subset; smarter centre selection (k-means, leverage scores)
   could narrow its gap to the MLP. Its largest m = 4096 chose λ at the lower edge of the grid.
 - The hybrids were run in the small regime only (n ≤ 1024).
+- Inference was timed with plain PyTorch code on one laptop; a fused GGX (shader) would be much
+  faster than measured here.
 - Rendering uses one directional light per image and no global illumination; it illustrates the
   per-cell errors rather than measuring perceptual quality in a full renderer.
