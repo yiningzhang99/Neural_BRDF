@@ -76,7 +76,7 @@ itself is 17.5 MB.
 | Rendered-sphere comparison, two lights | done, all three materials |
 | Inference-cost benchmark (CPU and GPU, one machine) | done |
 | Convergence check of the large-regime MLP fits | done |
-| Cross-material check, 9 extra materials at n = 10k | GGX and KRR done; MLP w64 running on Colab |
+| Cross-material check, 9 extra materials at n = 10k | done (GGX and KRR; MLP not run, optional) |
 | Figures, tables, appendix notes, README, unit tests (20 pass) | done |
 
 ## 4. Results
@@ -354,6 +354,30 @@ hide a large improvement. The learning rate decays to about 0 by the cap (cosine
 flat end is partly built in; a longer schedule could still gain a little, but the 25% → 100% gains
 above (at most 5.5% in MSE, 2.7% in RMSE) bound the likely size.
 
+### 4.13 Cross-material check (GGX vs KRR, n = 10k)
+
+Nine more MERL materials, chosen by a rule fixed before any result: the 3 remaining early
+candidates (white-diffuse-bball, alum-bronze, pearl-paint) + 6 random from the other 94
+(`experiments/07_pick_materials.py`, seed 2026). Same pipeline, n = 10k, 1 seed. KRR stands in for
+the learned methods (on the main three it is within 1.0–1.5× of MLP w64 at 10k); the MLP was not
+run on these materials.
+
+| material | GGX | KRR | GGX / KRR |
+|---|---|---|---|
+| red-fabric2 | 0.132 | 0.028 | 4.7× |
+| green-fabric | 0.142 | 0.037 | 3.8× |
+| pearl-paint | 0.146 | 0.035 | 4.1× |
+| white-diffuse-bball | 0.189 | 0.048 | 3.9× |
+| natural-209 | 0.259 | 0.048 | 5.4× |
+| aventurnine | 0.650 | 0.078 | 8.4× |
+| alum-bronze | 0.704 | 0.099 | 7.1× |
+| chrome | 0.739 | 0.187 | 4.0× |
+| specular-white-phenolic | 0.791 | 0.135 | 5.9× |
+
+KRR beats GGX on every material, by 3.8–8.4×. GGX is worst on the shiny materials (0.65–0.79),
+and these are also the hardest for KRR (chrome 0.187, phenolic 0.135). Figure:
+`figures/cross_material_n10k.png`.
+
 ## 5. Conclusions so far
 
 1. **Accuracy per byte (RQ1).** The MLP is the clear winner. At 18.7 KB (about 1/1000 of the
@@ -393,8 +417,8 @@ above (at most 5.5% in MSE, 2.7% in RMSE) bound the likely size.
 
 ## 6. Limitations
 
-- Three materials. They were chosen to span diffuse, metal and metallic paint, but this is not a
-  survey of all 100 MERL materials.
+- Three materials in the full study. They were chosen to span diffuse, metal and metallic paint;
+  nine more were checked only with GGX and KRR at n = 10k (4.13), and the MLP was not run on them.
 - The large regime uses one seed. The small-regime seed spread (≤ 0.023) suggests this is
   adequate, but it is not measured at large n.
 - Errors are measured per grid cell in log space (plus linear RMSE). Cells are weighted

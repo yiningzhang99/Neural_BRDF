@@ -446,3 +446,19 @@ contains GGX's own misplaced peak and grazing rise, a sharper function than y it
   construction. Continuing from the checkpoints would not test convergence (the learning rate is
   already ~0); a fresh run with a longer schedule would, and was not run.
 - Per-fit table: `results/tables/mlp_convergence.csv`.
+
+### I.9 Cross-material check (`experiments/07_pick_materials.py`)
+
+- Selection rule, fixed before any result: the three candidate materials from the start of the
+  project that were not used in the main study (white-diffuse-bball, alum-bronze, pearl-paint),
+  plus six drawn without replacement from the other 94 MERL names (sorted), with
+  `numpy.random.default_rng(2026)`: aventurnine, chrome, green-fabric, natural-209, red-fabric2,
+  specular-white-phenolic. The list is in `configs/common.yaml` (`extra_materials`).
+- The pipeline is unchanged: same mask and splits (fingerprint `cfce7eb9df04`), encoding, target,
+  test set and hyper-parameter grids. n = 10k, seed 0.
+- Methods: GGX and KRR only. On the main three materials at n = 10k, KRR is within 1.0–1.5× of
+  MLP w64 (0.038 / 0.057 / 0.033 vs 0.026 / 0.048 / 0.033), so it serves as the learned
+  reference. MLP runs on the nine were prepared (`cluster/colab_runner.ipynb`) but not run.
+- Result: KRR beats GGX on all nine, by 3.8–8.4× in test log-RMSE (GGX 0.13–0.79, KRR
+  0.028–0.187). Table `results/tables/cross_material_n10k.*`, figure
+  `results/figures/cross_material_n10k.png`.

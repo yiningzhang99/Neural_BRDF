@@ -68,7 +68,7 @@ tests interpolation within one material's angular domain, not generalization to 
 - Rendered spheres under two lights (listed as "if time permits" in the proposal).
 - Inference-cost benchmark (also "if time permits" in the proposal).
 - Convergence check of the large-regime MLP fits.
-- Cross-material check: 9 more MERL materials at n = 10k (in progress, section 6.9).
+- Cross-material check: GGX vs KRR on 9 more MERL materials at n = 10k (section 6.9).
 
 ---
 
@@ -372,7 +372,8 @@ Ratio hybrid / learner alone (< 1 = the prior helps), mean over 3 seeds:
 
 ### 6.8 Limitations (for the report)
 
-- Three materials, not the full MERL set.
+- Three materials in the full study, not the full MERL set; nine more checked with GGX and KRR
+  at n = 10k only (6.9).
 - Large regime uses one seed (small-regime seed sd ≤ 0.023).
 - Errors are uniform over grid cells in log space, not weighted by solid angle or perception.
 - Many large-n MLP fits hit the step cap; the last 10% of steps gained ≤ 0.4% RMSE, so the
@@ -383,34 +384,43 @@ Ratio hybrid / learner alone (< 1 = the prior helps), mean over 3 seeds:
   with plain PyTorch code (lower bound for GGX and the table lookup).
 - Rendering: one directional light, no global illumination.
 
-### 6.9 Cross-material check (in progress: MLP running on Colab)
+### 6.9 Cross-material check (supplement; GGX vs KRR)
 
 **Selection rule, fixed before any result:** the 3 remaining candidates from the start of the
 project (white-diffuse-bball, alum-bronze, pearl-paint) + 6 drawn uniformly at random from the
 other 94 MERL materials (`experiments/07_pick_materials.py`, numpy seed 2026): aventurnine, chrome,
 green-fabric, natural-209, red-fabric2, specular-white-phenolic. Same mask, splits (fingerprint
-`cfce7eb9df04`), encoding, target and grids as the main study; n = 10k, 1 seed; GGX, KRR and
-MLP w64 only.
+`cfce7eb9df04`), encoding, target and grids as the main study; n = 10k, 1 seed; GGX and KRR only.
+KRR stands in for the learned methods: on the three main materials at n = 10k it is within
+1.0–1.5× of MLP w64 (table, last row). The MLP was not run on the extra materials (time).
 
-Test log-RMSE so far (sorted by GGX error):
+Test log-RMSE (sorted by GGX error):
 
-| material | GGX | KRR (10k) | MLP w64 (10k) |
+| material | GGX | KRR (10k) | GGX / KRR |
 |---|---|---|---|
-| red-fabric2 | 0.132 | 0.028 | [pending] |
-| green-fabric | 0.142 | 0.037 | [pending] |
-| pearl-paint | 0.146 | 0.035 | [pending] |
-| white-diffuse-bball | 0.189 | 0.048 | [pending] |
-| natural-209 | 0.259 | 0.048 | [pending] |
-| aventurnine | 0.650 | 0.078 | [pending] |
-| alum-bronze | 0.704 | 0.099 | [pending] |
-| chrome | 0.739 | 0.187 | [pending] |
-| specular-white-phenolic | 0.791 | 0.135 | [pending] |
-| *main: pink-felt / nickel / gold* | *0.111 / 0.456 / 0.508* | *0.038 / 0.057 / 0.033* | *0.026 / 0.048 / 0.033* |
+| red-fabric2 | 0.132 | 0.028 | 4.7× |
+| green-fabric | 0.142 | 0.037 | 3.8× |
+| pearl-paint | 0.146 | 0.035 | 4.1× |
+| white-diffuse-bball | 0.189 | 0.048 | 3.9× |
+| natural-209 | 0.259 | 0.048 | 5.4× |
+| aventurnine | 0.650 | 0.078 | 8.4× |
+| alum-bronze | 0.704 | 0.099 | 7.1× |
+| chrome | 0.739 | 0.187 | 4.0× |
+| specular-white-phenolic | 0.791 | 0.135 | 5.9× |
+| *main: pink-felt / nickel / gold* | *0.111 / 0.456 / 0.508* | *0.038 / 0.057 / 0.033* | *2.9 / 8.0 / 15.4×* |
 
-- Already visible: the GGX bias is not specific to the three main materials. GGX error ranges
-  0.13–0.79; it is worst on the shiny materials (chrome, phenolic, alum-bronze, aventurine) and
-  KRR beats GGX by 3.8–8.4× on each of the nine.
-- Figure (after the MLP runs): `results/figures/cross_material_n10k.png`.
+*(MLP w64 at 10k on the main three: 0.026 / 0.048 / 0.033.)*
+
+- The GGX bias is not specific to the three main materials. GGX error ranges 0.13–0.79 on the
+  nine; it is worst on the shiny materials (chrome, phenolic, alum-bronze, aventurine).
+- KRR beats GGX by 3.8–8.4× on each of the nine, so the main finding (a learned model with
+  enough data beats the 8-parameter analytic fit) holds beyond the three main materials.
+- Learned models are not uniformly easy either: KRR error ranges 0.028–0.187, highest on chrome
+  and phenolic (sharp, bright highlights), the same kind of material where nickel was hardest.
+- One sentence for the report body: "On nine further MERL materials (3 pre-chosen + 6 random),
+  KRR at n = 10k beat GGX by 3.8–8.4× on every one (supplement)."
+- Figure: `results/figures/cross_material_n10k.png` (dot plot, one row per material; open
+  circles = MLP w64, main materials only).
 
 ---
 
@@ -470,6 +480,7 @@ If space is short, move Fig. 4 to the supplement and give RQ3 in one sentence wi
 | `grazing_sensitivity_n1024.png` | robustness to removing grazing cells |
 | `render/spheres_grazing.png`, `render/errors_front.png`, `render/errors_grazing.png` | grazing light; per-pixel error images |
 | `truth/<material>_heatmap.png`, `truth/all_theta_h.png` | ground-truth data |
+| `cross_material_n10k.png` | GGX vs KRR on 9 extra materials (+ main 3), n = 10k |
 
 All paths are relative to `results/figures/`, except the first table's full paths.
 
@@ -488,7 +499,7 @@ All paths are relative to `results/figures/`, except the first table's full path
 | `results/gp_uncertainty.csv` | GP Spearman and coverage per material, n, seed, rule |
 | `results/tables/inference_benchmark.md` / `.csv` | inference throughput, CPU and GPU, batches 1k / 10k / 100k |
 | `results/tables/mlp_convergence.csv` | per-fit validation-curve check of the large-regime MLPs |
-| `results/tables/cross_material_n10k.*` | GGX / KRR / MLP w64 at n = 10k on 12 materials |
+| `results/tables/cross_material_n10k.*` | GGX and KRR at n = 10k on 12 materials (MLP w64 on the main 3) |
 
 ---
 
@@ -509,6 +520,9 @@ All paths are relative to `results/figures/`, except the first table's full path
 | Nyström details and chosen hyper-parameters | I.4 |
 | Hybrid full table | I.5 |
 | Rendering method | I.6 |
+| Inference cost | I.7 |
+| Convergence of large-regime MLP fits | I.8 |
+| Cross-material check | I.9 |
 
 Open item: appendix G has one placeholder (KRR at n = 100k, measured time) waiting for the cluster
 job; if it does not finish in time, state "estimated" and remove the marker.

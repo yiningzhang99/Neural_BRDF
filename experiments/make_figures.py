@@ -259,7 +259,10 @@ CROSS_METHODS = [("ggx", "default"), ("krr", "default"), ("mlp", "w64")]
 
 
 def cross_material(df, materials, extra, figs, tabs, n=10000):
-    """GGX / KRR / MLP w64 at n = 10k (1 seed) on the main and the extra materials."""
+    """GGX / KRR (and MLP w64 if run) at n = 10k (1 seed) on the main and the extra materials.
+
+    The MLP column is optional: it is shown only for the materials where it exists (the main
+    three), so the figure and table work with GGX and KRR alone."""
     d = df[(df.n_num == n) & (df.seed == 0)]
     rows = []
     for group, mats in (("main", materials), ("extra", extra)):
@@ -270,29 +273,38 @@ def cross_material(df, materials, extra, figs, tabs, n=10000):
                 r[method] = float(v.iloc[0]) if len(v) else np.nan
             rows.append(r)
     t = pd.DataFrame(rows)
-    t["ggx / mlp"] = t.ggx / t.mlp
-    t["krr / mlp"] = t.krr / t.mlp
+    t["ggx / krr"] = t.ggx / t.krr
     t = t.sort_values(["set", "ggx"], ascending=[False, True])
     write_table(t.rename(columns={"ggx": "GGX", "krr": "KRR", "mlp": "MLP w64"}), tabs / "cross_material_n10k",
                 floatfmt=".3f")
-    done = t.dropna(subset=["ggx", "krr", "mlp"])
+    done = t.dropna(subset=["ggx", "krr"])
     if done.empty:
         return
     # dot plot: one row per material (sorted by GGX error), log x, one marker per method
     done = done.sort_values("ggx")
+    methods = [(m, v) for m, v in CROSS_METHODS if done[m].notna().any()]
+    cols = [m for m, _ in methods]
     fig, ax = plt.subplots(figsize=(5.6, 0.32 * len(done) + 1.0))
     yy = np.arange(len(done))
-    for method, variant in CROSS_METHODS:
-        st = METHOD_STYLE[method]
-        ax.scatter(done[method], yy, color=st["color"], marker=st["marker"], s=34, zorder=3,
-                   edgecolor="white", linewidth=0.8,
-                   label=st["label"] + (" w64" if method == "mlp" else ""))
-    for y, (lo, hi) in zip(yy, zip(done[["ggx", "krr", "mlp"]].min(1), done[["ggx", "krr", "mlp"]].max(1))):
+    for y, lo, hi in zip(yy, done[cols].min(axis=1), done[cols].max(axis=1)):
         ax.plot([lo, hi], [y, y], color="#c8c8c8", lw=1, zorder=1)
+    for method, variant in methods:
+        st = METHOD_STYLE[method]
+        ok = done[method].notna().to_numpy()
+        lab = st["label"] + (" w64 (main only)" if method == "mlp" and not ok.all() else
+                             " w64" if method == "mlp" else "")
+        if method == "mlp":  # open marker so a coinciding KRR point stays visible
+            ax.scatter(done[method][ok], yy[ok], facecolor="none", edgecolor=st["color"], marker=st["marker"],
+                       s=60, linewidth=1.4, zorder=4, label=lab)
+        else:
+            ax.scatter(done[method][ok], yy[ok], color=st["color"], marker=st["marker"], s=34, zorder=3,
+                       edgecolor="white", linewidth=0.8, label=lab)
     ax.set_yticks(yy)
     ax.set_yticklabels([m + (" *" if s == "main" else "") for m, s in zip(done.material, done.set)], fontsize=8)
-    ax.set_xscale("log"); ax.set_xlabel("test RMSE, log(ε+f)")
-    ax.set_title(f"Cross-material check, n = 10k, 1 seed (* = main materials)", fontsize=9)
+    ax.set_xscale("log"); ax.set_xlabel("test RMSE, log(\u03b5+f)")
+    ax.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+    ax.set_xticks([0.03, 0.1, 0.3, 1.0]); ax.set_xticklabels(["0.03", "0.1", "0.3", "1"])
+    ax.set_title("Cross-material check, n = 10k, 1 seed (* = main materials)", fontsize=9)
     style_axes(ax)
     ax.legend(fontsize=7, frameon=False, loc="lower right")
     fig.savefig(figs / "cross_material_n10k.png", bbox_inches="tight"); plt.close(fig)
